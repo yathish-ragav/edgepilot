@@ -2,7 +2,7 @@
 
 **Project:** An Intelligent Deep Reinforcement Learning Framework for Dynamic Resource Allocation and Task Offloading in Edge-Cloud Computing Networks
 
-**Version:** 0.1.0  
+**Version:** 0.1.0
 **Status:** Proposed — Pending architecture review
 
 ## 1. Project Objective
