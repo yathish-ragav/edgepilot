@@ -221,3 +221,27 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# EdgePilot local environments
+.venv*/
+.python-version.local
+
+# Local configuration and secrets
+.env.*
+!.env.example
+
+# Experiment outputs
+outputs/
+results/
+checkpoints/
+artifacts/
+logs/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Editor and operating-system files
+.DS_Store
+Thumbs.db
