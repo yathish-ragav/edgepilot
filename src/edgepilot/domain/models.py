@@ -38,6 +38,21 @@ class ExecutionDestination(StrEnum):
     CLOUD = "cloud"
 
 
+@dataclass(frozen=True, slots=True)
+class DestinationInstance:
+    """Identify one execution destination within a scenario."""
+
+    kind: ExecutionDestination
+    instance_id: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.kind, ExecutionDestination):
+            raise ValueError("kind must be an ExecutionDestination")
+        if not isinstance(self.instance_id, str):
+            raise ValueError("instance_id must be a string")
+        _require_non_empty(self.instance_id, "instance_id")
+
+
 class CpuAllocationTier(StrEnum):
     """Discrete CPU allocation tiers."""
 
@@ -108,7 +123,7 @@ class ResourceReservation:
 
     reservation_id: str
     task_id: str
-    destination: ExecutionDestination
+    destination: ExecutionDestination | DestinationInstance
     allocated_cpu_cycles_per_s: float
     reserved_at_s: float
 
