@@ -1,7 +1,8 @@
 # ADR-003: Task Scheduling and Queue Management
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decision date:** 2026-12-02
+- **Accepted:** 2026-12-03 by the EdgePilot project owner (EP-003B). Remote queue entry is specified here. Transfer and remote deadline-feasibility details remain deferred.
 
 ## 1. Context
 
@@ -19,28 +20,19 @@ The scheduler is responsible for:
 - Associating tasks with their selected destination.
 - Managing destination-specific waiting queues.
 - Dispatching tasks when sufficient CPU capacity becomes available.
-- Starting task execution.
-- Responding to execution-completion events.
-- Releasing CPU reservations.
-- Recording task lifecycle transitions.
+- Requesting reservations when starting compute and requesting release during validated compute completion.
+- Removing expired queue entries.
+- Coordinating queue changes with the execution pipeline's task transitions.
 
 The scheduler must not independently override the selected destination or CPU tier.
 
-The safety layer validates decisions, while the resource manager maintains resource availability and reservations.
+The safety layer validates decisions. The scheduler alone mutates compute queues. The Resource Manager alone mutates CPU reservations and accounting. The event engine controls phase order, and pipeline handlers coordinate lifecycle transitions under ADR-005.
 
 ## 3. Queue Organization
 
-The initial model uses one logical FIFO waiting queue per execution destination.
+Use one FIFO compute queue per destination instance, keyed by kind and instance ID. The first slice supports local instances.
 
-The destinations are:
-
-- Local device.
-- Edge server.
-- Remote cloud.
-
-Tasks are ordered by their accepted queue-entry time.
-
-A monotonically increasing sequence number resolves tasks entering a queue at the same virtual timestamp.
+Order tasks by compute-queue entry timestamp and a monotonically increasing enqueue sequence assigned by the scheduler in deterministic event-processing order. Process same-time local admissions in event sequence order. Each admission sees earlier admissions at that timestamp, and dispatch waits for the arrival phase to close. Local tasks enter on admission. In the remote milestone, tasks enter on successful upload completion. An earlier task arrival can therefore enter behind a later arrival whose upload finishes first.
 
 A task waiting in a queue does not reserve CPU capacity.
 
@@ -50,19 +42,19 @@ The initial dispatch policy is strict FIFO.
 
 The scheduler considers the task at the head of each destination queue.
 
-A task may start execution only when its requested CPU reservation is available and its dispatch feasibility checks pass.
+A local queue head may start in the dispatch phase when its accepted assignment remains valid, current time is strictly before its deadline, and the Resource Manager grants its requested tier. A prediction of late completion does not block an admitted local task that meets these conditions.
 
 If the head task cannot start because of insufficient CPU capacity, subsequent tasks in that queue must not bypass it.
 
 This introduces head-of-line blocking by design.
 
-The scheduler must not allocate more CPU capacity than the destination provides.
+Visit destination instances in stable configured order. Dispatch successive eligible heads until the queue is empty or its head is blocked. A blocked head affects only its own queue. The Resource Manager enforces instance capacity under ADR-002.
 
 ## 5. Resource Reservation
 
 CPU capacity is reserved only when a task transitions from waiting to running.
 
-The reservation equals the task's selected CPU allocation tier.
+The reservation grants the selected tier's fraction of nominal instance capacity. ADR-002 defines reservation identity, duplicate handling, and dispatch rollback.
 
 The resource manager must verify that:
 
@@ -78,99 +70,17 @@ Resource release must occur exactly once.
 
 ## 6. Task Lifecycle
 
-The task lifecycle must represent local execution and remote offloading explicitly.
-
-The initial task states are:
-
-- CREATED
-- PENDING_VALIDATION
-- UPLOADING
-- QUEUED
-- RUNNING
-- DOWNLOADING
-- COMPLETED
-- FAILED
-- EXPIRED
-- REJECTED
-
-The expected local execution path is:
-
-CREATED -> PENDING_VALIDATION -> QUEUED -> RUNNING -> COMPLETED
-
-The expected remote execution path is:
-
-CREATED -> PENDING_VALIDATION -> UPLOADING -> QUEUED -> RUNNING -> DOWNLOADING -> COMPLETED
-
-State transitions must be explicit and validated.
-
-A remote task must complete its upload before entering its destination compute queue.
-
-A task must not execute before its decision and resource allocation have been accepted.
-
-A task waiting in a queue must not reserve CPU capacity.
-
-A running task must retain its CPU reservation until compute completion.
-
-A completed task must not return to the waiting queue.
-
-Tasks that expire before execution must not receive a CPU reservation.
+ADR-005 defines valid transitions and independent deadline outcomes. The scheduler enqueues an admitted local task and removes it when it starts or expires. Remote upload and result delivery belong to the later pipeline milestone. Terminal tasks cannot return to a compute queue.
 
 ## 7. Deadline Handling
 
-Task deadlines are represented using absolute simulation timestamps.
+Deadlines are absolute virtual timestamps. In the deadline phase, remove each expired queued task, including tasks behind the head, and record its expiration through the pipeline. It cannot receive a reservation at or after its deadline. Running tasks retain their fixed grants and may finish late. Deadline estimates can be recorded for diagnostics. Admission validation and the hard local dispatch conditions in §4 govern execution.
 
-The deadline is measured from the task's arrival time.
-
-The scheduler and safety layer must distinguish:
-
-- Upload time.
-- Queue waiting time.
-- CPU execution time.
-- Download time.
-- Total end-to-end response time.
-
-A task that has not started CPU execution when its deadline expires must not begin execution.
-
-This includes tasks that are still uploading or waiting in a destination queue.
-
-Such tasks must transition to EXPIRED, and any pending upload activity must be cancelled or terminated consistently.
-
-A task already executing when its deadline expires is recorded as a deadline miss but continues execution under the initial non-preemptive policy.
-
-A task downloading its result when its deadline expires is also recorded as a deadline miss but continues its download.
-
-Deadline miss status must be recorded independently from the task lifecycle state.
-
-A task that eventually finishes after its deadline is recorded as COMPLETED with its deadline-miss indicator set.
-
-A task completing at or before its deadline is considered on time.
-
-Before dispatch, the scheduler must re-evaluate deadline feasibility using the current simulation time, expected remaining queue delay, communication requirements and execution time.
-
-Initial admission feasibility does not guarantee dispatch-time feasibility.
+The remote milestone must define action-specific feasibility at admission and re-evaluate it at dispatch using the current time and remaining queue, compute and communication delays as applicable. The remote contract must specify the consequence of a failed estimate. Local dispatch continues to follow §4.
 
 ## 8. Completion and Resource Release
 
-The execution pipeline must distinguish computation completion from end-to-end task completion.
-
-When an execution-completion event occurs:
-
-1. The task's CPU reservation is released exactly once.
-2. Destination available capacity is updated.
-3. If the task is assigned to an edge or cloud destination, it transitions to DOWNLOADING.
-4. If the task is assigned to local execution, it transitions directly to COMPLETED.
-5. The task's execution metrics are recorded.
-
-A remote task transitions to COMPLETED only after its output download finishes successfully.
-
-Remote download activity must not retain the destination CPU reservation in the initial model.
-
-After resource release, the simulation engine completes the current timestamp's remaining event phases before the scheduler performs dispatch, following ADR-001.
-
-The scheduler and resource manager must prevent duplicate resource release.
-
-Task completion, deadline status and resource accounting must be recorded consistently.
-
+A validated compute completion requests release by reservation ID during the completion phase. The Resource Manager performs the release. The pipeline then records local completion or, in the remote milestone, proceeds to result delivery without holding CPU. The event engine finishes deadline and arrival processing before dispatching more work. Stale completion events have no scheduling, accounting or outcome effects.
 
 ## 9. Deferred Scheduling Extensions
 
@@ -199,7 +109,7 @@ These extensions may be introduced through separate decisions and controlled exp
 ## 11. Validation Requirements
 
 1. Tasks enter the correct destination queue.
-2. FIFO ordering is preserved.
+2. FIFO ordering uses compute-queue entry timestamps. Remote tests include uploads that finish in a different order from original task arrivals.
 3. Equal-time queue arrivals use deterministic sequence ordering.
 4. A blocked queue head prevents subsequent tasks from bypassing it.
 5. Queued tasks do not reserve CPU capacity.
@@ -210,3 +120,5 @@ These extensions may be introduced through separate decisions and controlled exp
 10. Completion and deadline events follow ADR-001 ordering.
 11. Task lifecycle transitions remain valid.
 12. Identical seeds and configurations produce reproducible scheduling outcomes.
+13. Predicted lateness does not block an eligible local head before its deadline.
+14. Expiration removes queued entries at any position without changing CPU accounting.

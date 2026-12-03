@@ -4,6 +4,7 @@
 - **Status:** Proposed
 - **Decision date:** 2026-12-03
 - **Decision owner:** EdgePilot project owner
+- **Local execution subset approved:** 2026-12-03 by the EdgePilot project owner (EP-003B)
 
 ## 1. Context
 
@@ -15,15 +16,30 @@ The simulation must represent these stages explicitly so that latency, resource 
 
 ## 2. Proposed Execution Pipeline
 
+The approved local subset covers §2.1 and the local clauses of §§3–7. The local path is the first implementation slice. The remote path describes the intended stage boundaries for a later milestone. Its transfer and cancellation contracts remain open.
+
 ### 2.1 Local Execution
 
 A locally assigned task follows:
 
 CREATED -> PENDING_VALIDATION -> QUEUED -> RUNNING -> COMPLETED
 
-Local execution does not incur remote upload or download delay.
+Validate synchronously at arrival. Admission resolves the originating local device instance, then enqueues the task. Denied admission yields REJECTED with a reason. Dispatch follows ADR-003, including permission to start an admitted task before its deadline when predicted to finish late. Local execution has no transfer stages.
 
-### 2.2 Remote Execution
+| Local state | Trigger | Next state and effects |
+| --- | --- | --- |
+| CREATED | Arrival | PENDING_VALIDATION. Register the task and deadline. |
+| PENDING_VALIDATION | Admission approved | QUEUED. Enqueue on the originating device instance. |
+| PENDING_VALIDATION | Admission denied | REJECTED. Record the reason. |
+| QUEUED | Successful dispatch | RUNNING. Commit the fixed grant and completion event. |
+| QUEUED | Deadline | EXPIRED. Remove the queue entry and record a deadline miss. |
+| RUNNING | Deadline | RUNNING. Record a miss and retain the grant. |
+| RUNNING | Compute completes | COMPLETED. Release once and deliver the result. |
+| RUNNING | Modeled compute failure | FAILED. Release once and record the reason. Failure injection can follow the initial local path. |
+
+Terminal execution states have no outgoing transitions. Validate completion events against the active task stage and execution token before applying effects. Stale or duplicate events leave the queue, reservation ledger and outcome records unchanged.
+
+### 2.2 Remote Execution (Deferred)
 
 An edge- or cloud-assigned task follows:
 
@@ -39,7 +55,7 @@ CPU capacity is reserved only when a task transitions from QUEUED to RUNNING.
 
 The reservation follows the selected CPU allocation tier.
 
-The resource manager maintains the reservation throughout CPU execution.
+The scheduler requests reservation and release. The Resource Manager alone mutates the ledger and holds the fixed reservation throughout compute, subject to cleanup on modeled compute failure. ADR-002 defines atomic dispatch and release results.
 
 At compute completion:
 
@@ -52,23 +68,21 @@ Remote download time must not occupy destination CPU capacity in the initial mod
 
 ## 4. Deadline Semantics
 
-Task deadlines are absolute simulation timestamps measured from task arrival.
+Task deadlines are absolute virtual timestamps strictly after task arrival. Convert a relative deadline budget to an absolute timestamp once at task creation.
 
 A task waiting in a queue when its deadline expires must not begin execution.
 
 A running task that reaches its deadline is recorded as a deadline miss but continues execution under the initial non-preemptive policy.
 
-A task downloading its result when its deadline expires is also recorded as a deadline miss but continues its transfer.
+For the later remote milestone, the intended policy is that a task still uploading at its deadline expires before compute and cannot enqueue after expiry. A task already downloading records a miss and continues delivery. Terminate pending upload activity on expiry and prevent stale upload completion from enqueueing the task. The remote milestone must define the mechanics of cancellation, stage failure and zero-duration behavior.
 
-A task that finishes after its deadline is recorded as completed late, not as an on-time success.
-
-Deadline miss status is recorded independently from the task's execution lifecycle.
+Record deadline outcome independently from execution status. Use PENDING until the deadline result is known. Successful result delivery at or before the deadline is MET. An admitted task with no result at its deadline is MISSED, including expiration or failure exactly at the deadline. A task can be COMPLETED or FAILED while retaining a previously recorded MISSED outcome. Rejection at admission or terminal failure strictly before the deadline uses NOT_APPLICABLE for the deadline outcome while retaining its execution status and reason. Report these outcomes separately.
 
 ## 5. Event Ordering
 
 The pipeline follows the deterministic timestamp and event-priority ordering defined in ADR-001.
 
-Dispatch must be deferred until all events at the current timestamp have been processed in their defined priority order.
+Dispatch follows the completion and release, deadline, and arrival phases. Events inserted at the current timestamp follow ADR-001's open-phase rules. An expired queue entry cannot use capacity released at the same timestamp.
 
 Completion callbacks must not directly dispatch new tasks before the current timestamp's deadline and arrival events have been processed.
 
@@ -100,6 +114,10 @@ For remote execution, end-to-end response time includes upload, queue waiting, C
 9. Deadline misses are recorded independently from task completion.
 10. Dispatch follows the complete same-timestamp event ordering.
 11. Identical seeds and configurations produce reproducible execution pipelines.
+12. Local delivery exactly at the deadline is MET.
+13. Stale or duplicate completion has no queue, CPU or outcome effects.
+
+Verify upload queue entry and download behavior (items 2, 5 and 6) in the remote milestone. The remaining checks apply to local execution.
 
 ## 8. Consequences
 
@@ -111,7 +129,8 @@ For remote execution, end-to-end response time includes upload, queue waiting, C
 
 ## 9. Deferred Extensions
 
-- Task cancellation at deadline.
+- Remote upload cancellation mechanics, transfer failures and zero-duration transfer ordering.
+- Cancellation of running compute at deadline.
 - Preemptive execution.
 - Network bandwidth reservation and contention.
 - Parallel upload and download streams.

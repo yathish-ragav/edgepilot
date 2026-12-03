@@ -1,7 +1,8 @@
 # ADR-002: CPU Resource Representation and Allocation
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decision date:** 2026-12-02
+- **Accepted:** 2026-12-03 by the EdgePilot project owner (EP-003B)
 
 ## 1. Context
 
@@ -40,9 +41,9 @@ Disadvantages:
 - Requires configurable capacity assumptions.
 - Simulated processing capacity must not be confused with measured hardware performance.
 
-## 3. Proposed Decision
+## 3. Decision
 
-Represent destination CPU capacity using processing capacity in CPU cycles per second.
+Represent nominal and granted CPU capacity in cycles per second. The local slice uses the same instance and tier representation planned for future edge and cloud destinations.
 
 For destination j:
 
@@ -72,7 +73,7 @@ Available capacity is:
 
 Available_j = C_j - sum(A_i,j for i in R_j)
 
-CPU reservations remain fixed during execution in the initial model.
+The Resource Manager accounts in integer quarter-capacity units. Each instance has four units and Low, Medium and High consume one, two and three units respectively. The sum of active units is between zero and four. Derive available capacity from the remaining units and utilization from the fraction of units in use. Nominal capacity and granted rates must be finite and positive. Reject configuration or requests that would yield unusable rates, including underflow to zero. Each grant stays fixed throughout compute.
 
 ## 5. Execution-Time Calculation
 
@@ -85,34 +86,20 @@ The result is expressed in seconds when computational demand is in cycles and al
 Queue waiting time is accounted for separately from execution time.
 
 
-## 6. Allocation and Dispatch
+## 6. Reservation and Dispatch
 
-The initial scheduling policy is strict FIFO.
+The Resource Manager is the sole writer of reservation and availability accounting. The scheduler requests reserve and release operations and owns the queue discipline defined in ADR-003. Infrastructure supplies instance configuration and can expose read-only availability derived from the manager.
 
-Tasks are considered for dispatch in their arrival order.
+- Reserve for a valid destination instance and tier only as part of starting compute. Allow at most one active reservation per scenario-unique task ID across all destinations. Reject a duplicate active request, including an identical retry. Report insufficient capacity separately from invalid requests. Rejected requests leave the ledger and capacity unchanged.
+- Assign deterministic, run-local reservation IDs upon successful reservation. Never reuse a reservation ID within the run, including after rollback.
+- Release by reservation ID. The first release of an active ID restores its units exactly once. Return distinct results for an already released ID and an unknown ID, with no capacity change in either case. Retain release history for the run so the two cases remain distinguishable.
+- Validate the proposed start and completion before reserving. A successful dispatch commits queue removal, the running state and completion scheduling as one logical operation. If any step fails after a grant, undo partial queue, task and event changes and release the provisional grant. A recoverable failure leaves the task at its original FIFO position. Report an unrecoverable failure explicitly and stop the run.
 
-A task at the head of the queue may begin execution only when its requested CPU reservation is available.
+## 7. Destination Identity and Capacity
 
-If the head task cannot be dispatched because of insufficient capacity, subsequent tasks in that destination queue will not bypass it.
+Identify a destination instance by the pair (destination kind, instance ID). Local, edge and cloud are kinds. A local assignment resolves to the originating device's ID. Scenario configuration provides unique instance keys with finite positive nominal capacities. Queues and reservations use the instance key.
 
-This behavior intentionally introduces head-of-line blocking.
-
-The scheduler must not exceed destination capacity.
-
-A queued task must remain subject to deadline-feasibility evaluation. Temporary resource contention alone does not imply permanent infeasibility.
-
-The initial model uses non-preemptive execution.
-
-Resource-aware backfilling, priority scheduling and alternative queue disciplines are deferred to separately evaluated extensions.
-
-
-## 7. Heterogeneous Destinations
-
-Local devices, edge servers and cloud infrastructure may have different nominal processing capacities.
-
-The same allocation-tier semantics apply to all destinations.
-
-Capacity values must be configurable rather than hardcoded into scheduling logic.
+Each instance has its own capacity pool and may have a different nominal rate. The same tier fractions apply to every instance. The local slice needs only configured local devices. Instance selection among multiple edge or cloud instances is deferred.
 
 ## 8. Consequences
 
@@ -133,7 +120,9 @@ Capacity values must be configurable rather than hardcoded into scheduling logic
 6. Higher allocated CPU capacity must not increase execution time for the same task.
 7. Resource reservations must be released exactly once.
 8. Heterogeneous destinations must support different nominal capacities.
-9. Identical configurations and seeds must produce reproducible results.
+9. Identical configurations and seeds must produce reproducible results, including reservation IDs.
+10. Instances account independently. Duplicate requests, contention, and repeated or unknown releases leave accounting unchanged.
+11. A failed dispatch leaves no active grant and preserves the original FIFO position when the error is recoverable.
 
 ## 10. Deferred Extensions
 

@@ -20,13 +20,13 @@ The framework will compare a Deep Q-Network (DQN) agent against deterministic ba
 
 ## 2. System Scope
 
-The initial system models three execution destinations:
+The full simulator models three destination kinds:
 
 - Local device
 - Edge server
 - Remote cloud
 
-The system includes:
+The first implementation slice supports local execution. The planned system includes:
 
 - Stochastic task generation
 - Device and infrastructure modelling
@@ -56,9 +56,8 @@ Responsibilities:
 Responsibilities:
 
 - Model local, edge and cloud computing resources.
-- Track available CPU capacity.
-- Maintain execution queues.
-- Model resource contention and utilization.
+- Identify destinations by kind and instance ID and configure their nominal CPU capacity. A local assignment resolves to the task's originating device.
+- Expose read-only resource availability from the Resource Manager, which accounts for each instance independently.
 - Support configurable infrastructure scenarios.
 
 ### 3.3 Network Simulation
@@ -74,10 +73,8 @@ Responsibilities:
 
 Responsibilities:
 
-- Select the task execution destination.
-- Select a CPU allocation tier.
-- Expose a consistent decision interface.
-- Support deterministic and learned scheduling policies.
+- Let deterministic and learned policies propose a destination and CPU tier through a shared validation interface.
+- Give the Resource Manager sole ownership of reservation and release. Each instance has four quarter-capacity units. The fixed 25%, 50%, and 75% tiers consume one, two, or three units.
 
 The initial action-space proposal contains nine joint actions:
 
@@ -100,11 +97,9 @@ The safety layer must remain independent of the learned policy.
 
 Responsibilities:
 
-- Convert accepted decisions into resource allocations.
-- Manage task execution and queue updates.
-- Calculate execution time and energy consumption.
-- Record success, failure and deadline violations.
-- Produce structured execution records.
+- Give the scheduler sole ownership of per-instance compute queues. It requests reservations and releases from the Resource Manager. Strict FIFO uses compute-queue entry time and deterministic enqueue sequence. A blocked head prevents backfilling.
+- Give the event engine ownership of virtual time and completion, deadline, arrival, and dispatch phases.
+- Use pipeline handlers to coordinate execution and record execution status separately from deadline outcome. Local energy accounting follows the initial timing and capacity slice.
 
 ### 3.7 Learning and Evaluation
 
@@ -128,7 +123,7 @@ Planned responsibilities:
 
 ## 4. Main Decision Cycle
 
-The proposed decision cycle is:
+The proposed system-level cycle is below. The local slice implements admission, scheduling, execution and outcome recording. Agent observations, reward attribution and learning transitions belong to the RL milestone.
 
 1. Generate or receive a task.
 2. Observe current device, infrastructure and network state.
@@ -170,33 +165,19 @@ No performance improvement will be claimed without experimental evidence.
 
 ## 7. Initial Implementation Boundary
 
-The first implementation milestone is the deterministic Edge-Cloud Simulator Foundation.
+The deterministic Edge-Cloud Simulator Foundation starts with local device instances, CPU accounting, virtual time, FIFO dispatch, local execution and reproducible outcome records. A queued task expires at its deadline. A running task keeps its grant and can finish late. An admitted local task can start strictly before its deadline when predicted to finish late. Completion exactly at the deadline meets it.
 
-It will establish:
-
-- Task and device models.
-- Local, edge and cloud resource models.
-- CPU allocation representation.
-- Queue management.
-- Network calculations.
-- Execution-time calculations.
-- Energy accounting.
-- Reproducible simulation behavior.
-
-DQN training, backend services and dashboards will be introduced only after the simulator foundation is validated.
+Later slices add edge and cloud transfers, energy accounting, and the RL adapter. Backend services and dashboards follow validation of the simulator foundation.
 
 ## 8. Open Architecture Decisions
 
-The following decisions require explicit review before implementation:
+ADR-001 establishes discrete-event virtual time, fixed tiers, and non-preemptive compute. The project owner approved the local contracts on 2026-12-03. ADR-002 and ADR-003 are Accepted, and ADR-005 records approval of its local subset. Later milestones still need decisions on:
 
-- Discrete-event versus time-stepped simulation.
-- Task arrival and workload distributions.
-- CPU allocation tier semantics.
-- Multi-task scheduling and preemption policy.
-- Network retransmission and communication models.
+- Task arrival and workload distributions for stochastic experiments.
+- Remote transfer behavior, contention, and retransmission.
 - Observation representation and normalization.
 - Reward function and reward-weight selection.
 - Safety fallback behavior.
 - Training and evaluation scenario separation.
 
-These decisions must be documented and accepted before they become implementation assumptions.
+Accept each deferred decision before implementing the milestone that depends on it.
