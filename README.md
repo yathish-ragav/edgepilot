@@ -3,7 +3,9 @@
 **An Intelligent Deep Reinforcement Learning Framework for Dynamic Resource Allocation and Task Offloading in Edge-Cloud Computing Networks**
 
 [![CI](https://github.com/yathish-ragav/edgepilot/actions/workflows/ci.yml/badge.svg)](https://github.com/yathish-ragav/edgepilot/actions/workflows/ci.yml)
-[Python 3.11](pyproject.toml) · [uv](https://docs.astral.sh/uv/getting-started/installation/) · [MIT License](LICENSE)
+[![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/)
+[![uv](https://img.shields.io/badge/package%20manager-uv-DE5FE9?style=flat&logo=uv&logoColor=white)](https://docs.astral.sh/uv/)
+[![MIT License](https://img.shields.io/badge/license-MIT-97CA00?style=flat)](LICENSE)
 
 [Quick start](#quick-start) · [Demo results](#demonstration-results) · [Architecture](#system-architecture) · [Research](#research-direction) · [Contributing](#contributing)
 
