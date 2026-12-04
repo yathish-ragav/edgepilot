@@ -166,6 +166,8 @@ class _ExecutionCore:
         self._tasks: dict[str, ExecutionSnapshot] = {}
         self._state = _RunState.NEW
         self._dispatch_pending = False
+        self._paused_arrival: ScheduledEvent[_Event] | None = None
+        self._paused_observation: Observation | None = None
 
     def _submit(self, workload: Iterable[ExecutionAssignment]) -> None:
         """Validate the complete workload before publishing tasks or events.
@@ -310,7 +312,9 @@ class _ExecutionCore:
         pending = replace(record, status=TaskStatus.PENDING_VALIDATION)
         action = Action(assignment.destination, assignment.tier)
         if self._policy is not None:
-            action = self._policy.select(self._observe(task, now_s))
+            observation = self._paused_observation or self._observe(task, now_s)
+            self._paused_observation = None
+            action = self._policy.select(observation)
             if (
                 isinstance(action, Action)
                 and isinstance(action.destination, DestinationInstance)
@@ -686,6 +690,42 @@ class ExecutionPipeline(_ExecutionCore):
                 yield ExecutionAssignment(task, origin, CpuAllocationTier.MEDIUM)
 
         self._submit(origins())
+
+    def advance_to_arrival(self) -> Observation | None:
+        """Consume the previous decision via the policy, then pause at the next arrival.
+
+        On the first call no action is consumed. None means the calendar has
+        drained and the execution and resource invariants have been checked.
+        """
+        if self._policy is None or self._state not in (_RunState.READY, _RunState.RUNNING):
+            raise RuntimeError("arrival stepping requires an active policy workload")
+        previous = self._paused_arrival
+        self._paused_arrival = None
+
+        def pause(event: ScheduledEvent[_Event]) -> bool:
+            if isinstance(event.payload, _Arrival) and event is not previous:
+                self._paused_arrival = event
+                return True
+            return False
+
+        self._state = _RunState.RUNNING
+        try:
+            self._engine.run(self._handle_event, pause_before=pause)
+            event = self._paused_arrival
+            if event is not None and isinstance(event.payload, _Arrival):
+                task = self._tasks[event.payload.task_id].assignment.task
+                self._paused_observation = self._observe(task, event.timestamp_s)
+                return self._paused_observation
+            self._validate_drained()
+        except BaseException:
+            self._state = _RunState.STOPPED
+            raise
+        self._state = _RunState.DRAINED
+        return None
+
+    def queue_depth(self, destination: DestinationInstance) -> int:
+        """Number of waiting FIFO entries, excluding running and uploading tasks."""
+        return len(self._scheduler.waiting(destination))
 
     def snapshots(self) -> tuple[ExecutionSnapshot, ...]:
         """Return immutable snapshots in submission order, even after a stop."""

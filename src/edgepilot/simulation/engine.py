@@ -94,7 +94,12 @@ class DiscreteEventEngine(Generic[Payload]):
         self._next_sequence += 1
         return event
 
-    def run(self, handler: Callable[[ScheduledEvent[Payload]], None]) -> None:
+    def run(
+        self,
+        handler: Callable[[ScheduledEvent[Payload]], None],
+        *,
+        pause_before: Callable[[ScheduledEvent[Payload]], bool] | None = None,
+    ) -> None:
         """Call handler for each event until the calendar is empty.
 
         An empty calendar leaves the clock where it is. Handlers may schedule
@@ -102,6 +107,7 @@ class DiscreteEventEngine(Generic[Payload]):
         exception propagates and the engine permanently stops at that event.
         The failed event and pending work remain available for inspection.
         Handler side effects, including successfully scheduled events, persist.
+        A matching pause leaves that event pending without invoking the handler.
         """
         if self._running:
             raise RuntimeError("the event engine is already running")
@@ -112,6 +118,8 @@ class DiscreteEventEngine(Generic[Payload]):
         try:
             while self._calendar:
                 event = self._calendar[0]
+                if pause_before is not None and pause_before(event):
+                    return
                 self._now_s = event.timestamp_s
                 self._phase = event.phase
                 try:
