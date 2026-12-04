@@ -23,10 +23,11 @@ The project aims to build a reproducible edge-cloud simulator and compare learne
 | EP-011 | Delivered | Static routes and directional durations under ADR-006. PR #8 merged at `2217552`. |
 | EP-012 | Delivered | Shared local, edge and cloud execution, immutable stage snapshots, diagnostic feasibility estimates, and fault-injection regression tests. PR #9 merged at `1fbdf0f`. |
 | EP-013 | Delivered | Research scenario and result JSON v2, strict metrics, seeded workloads, baseline policies, action validation, and paired experiments with provenance. PR #10 merged at `98762fb`. |
-| EP-014 | Independently reviewed and owner-approved, pending merge | Arrival-stepped Gymnasium environment, masked CPU DQN, and a paired held-out experiment. |
-| Later milestones | Proposed | Advanced networking, extended research evaluation, application interfaces, and deployment. |
+| EP-014 | Delivered | Arrival-stepped Gymnasium environment, masked CPU DQN, and a paired held-out experiment. PR #11 merged at `a442b61`. |
+| EP-015 | Independently approved and owner-accepted, pending merge | Analytical energy accounting and a 400-run, validation-selected DQN comparison across workload and learner seeds. |
+| Later milestones | Proposed | Advanced networking, application interfaces, and deployment. |
 
-The delivered checkpoint is EP-013 at `98762fb`, estimated at **64/100**. Projected progress after the EP-014 merge is **75/100**.
+The delivered checkpoint is EP-014 at `a442b61`, estimated at **75/100**. Projected progress after the EP-015 merge is **85/100**.
 
 ## Architecture register
 
@@ -57,6 +58,7 @@ The delivered checkpoint is EP-013 at `98762fb`, estimated at **64/100**. Projec
 | [ADR-009](../decisions/ADR-009-baseline-policy-safety.md) | Proposed for owner review. |
 | [ADR-010](../decisions/ADR-010-rl-environment-reward.md) | Accepted within the reviewed EP-014 scope. |
 | [ADR-011](../decisions/ADR-011-dqn-training-evaluation.md) | Accepted within the reviewed EP-014 scope. |
+| [ADR-012](../decisions/ADR-012-analytical-energy-accounting.md) | Accepted within the reviewed EP-015 scope of synthetic active-stage energy accounting. |
 
 ## Validation and review
 
@@ -103,7 +105,15 @@ The delivered checkpoint is EP-013 at `98762fb`, estimated at **64/100**. Projec
 - The [CPU training and held-out evaluation record](ep-014-dqn-results.md) reports 128 episodes, 4,096 training decisions, and the paired comparison with four baselines. DQN trailed earliest-delivery on aggregate completion and deadline misses.
 - All **345 tests** passed on Python 3.11.15, including all 330 checkpoint tests. Statement coverage was **2,213/2,313 (95.68%)**. Locked uv sync, Ruff lint and formatting, and Git whitespace checks passed.
 - The installed v1 local CLI preserved the reference SHA-256 `ae7b58d9f518317a25d31815f655ec16802d4ef5e3323058ff23b679ab270f5c`.
-- Independent review returned **APPROVE WITH MINOR COMMENTS**, with **zero blocking findings**, and independently reproduced the training and held-out evaluation results. The minor documentation finding was resolved by stating the baseline CPU tiers and explaining that the comparison evaluates joint destination and resource-allocation policies. The owner approved delivery and accepted ADR-004, ADR-010, and ADR-011 within the reviewed EP-014 implementation scope. GitHub CI verification for EP-014 is pending.
+- Independent review returned **APPROVE WITH MINOR COMMENTS**, with **zero blocking findings**, and independently reproduced the training and held-out evaluation results. The minor documentation finding was resolved by stating the baseline CPU tiers and explaining that the comparison evaluates joint destination and resource-allocation policies. The owner approved delivery and accepted ADR-004, ADR-010, and ADR-011 within the reviewed EP-014 implementation scope. PR #11 merged at `a442b61`. This record has no separate EP-014 GitHub CI verification.
+
+### EP-015 validation
+
+- The [research record](ep-015-research-results.md) reports 21 fits and 400 paired simulations across five fresh workload seed blocks and three learner seeds. The selected DQN completed **89.51%** of submissions with **23.75%** deadline misses. The EP-014 reference configuration averaged **86.93%** completion and **26.61%** misses. Earliest-delivery led with **98.83%** completion and **14.61%** misses.
+- The study exports analytical mobile and remote energy, resource metrics, and full run and checkpoint provenance. The owner accepted ADR-012 within the reviewed synthetic active-stage energy accounting scope and authorized delivery.
+- Local validation passed **361 tests** with **2,443/2,571 (95.02%)** statement coverage, Ruff lint and formatting, and Git whitespace checks. The installed v1 export retained its reference hash. EP-015 GitHub CI verification remains pending.
+
+- Independent Copilot review returned **APPROVE**, with zero blocking and zero non-blocking findings. It confirmed all **361 tests**, including the original 345, and **2,443/2,571 (95.02%)** statement coverage. It verified all 21 checkpoint hashes, the protocol and selection digests, the training, validation, and final split, and the v1 reference hash. All 400 final runs replayed with identical non-timing fields. The reviewer independently recalculated the reported metrics and variability, including energy across 12,800 task snapshots.
 
 ## Outstanding technical debt
 
@@ -122,6 +132,6 @@ The delivered checkpoint is EP-013 at `98762fb`, estimated at **64/100**. Projec
 - Remote execution is available through Python and the v2 CLI. Schema v1 continues to support the legacy local format.
 - The static network assumes independent directional transfer durations. Modeled stage failures, shared bandwidth contention, and retransmission remain deferred.
 - Feasibility estimates use known work at the time of prediction. Future arrivals can change actual dispatch and delivery times.
-- The owner accepted the implemented RL contracts within the reviewed EP-014 scope. The observation is partially observable, and multi-seed learning stability, richer queue features, and reference wait prediction error remain open.
-- Energy accounting requires an approved power model. The initial comparisons cover deterministic synthetic workload samples under static links.
+- The accepted RL observation is partially observable. Richer queue features, an action-conditioned wait feature, and validation outside the training scenario families remain open.
+- Analytical energy uses synthetic active-stage power assumptions under ADR-012. Hardware calibration and shared-link or idle-energy attribution remain open.
 - Synthetic CPU rates are model assumptions. The reported DQN results describe the seeded synthetic benchmark. Hardware performance and broader generalization require separate evidence.
