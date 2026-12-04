@@ -579,3 +579,37 @@ def test_rollback_preparation_failure_leaves_queue_and_grant_unchanged(
         scheduler.rollback_dispatch(result)
     assert resources.snapshot(LOCAL) == before
     assert scheduler.waiting(LOCAL) == (tail,)
+
+
+@pytest.mark.parametrize("provisional", [False, True])
+def test_release_completed_preserves_fifo_and_unrelated_grant(
+    setup: tuple[CpuResourceManager, FifoTaskScheduler], provisional: bool
+) -> None:
+    resources, scheduler = setup
+    scheduler.enqueue(task("completed"), LOCAL, MEDIUM, 0.0)
+    result = scheduler.try_dispatch(LOCAL, 0.0, provisional=provisional)
+    grant = result.reservation
+    assert grant is not None
+    if provisional:
+        with pytest.raises(ValueError, match="resolve the provisional dispatch"):
+            scheduler.release_completed(grant.reservation_id)
+        assert resources.snapshot(LOCAL).available_cpu_cycles_per_s == 50.0
+        scheduler.finalize_dispatch(result)
+
+    scheduler.enqueue(task("unrelated"), LOCAL, MEDIUM, 0.0)
+    unrelated = scheduler.try_dispatch(LOCAL, 0.0).reservation
+    assert unrelated is not None
+    head = scheduler.enqueue(task("head"), LOCAL, MEDIUM, 0.0)
+    tail = scheduler.enqueue(task("tail"), LOCAL, LOW, 0.0)
+    assert scheduler.try_dispatch(LOCAL, 1.0).outcome is DispatchOutcome.INSUFFICIENT_CAPACITY
+
+    assert scheduler.release_completed(grant.reservation_id) is ReleaseOutcome.RELEASED
+    assert scheduler.release_completed(grant.reservation_id) is ReleaseOutcome.ALREADY_RELEASED
+    assert scheduler.release_completed("unknown") is ReleaseOutcome.UNKNOWN_RESERVATION
+    with pytest.raises(ValueError, match="reservation_id must be a string"):
+        scheduler.release_completed(None)
+    assert resources.snapshot(LOCAL).available_cpu_cycles_per_s == 50.0
+    assert scheduler.waiting(LOCAL) == (head, tail)
+    assert scheduler.try_dispatch(LOCAL, 1.0).entry is head
+    assert scheduler.waiting(LOCAL) == (tail,)
+    assert scheduler.release_completed(unrelated.reservation_id) is ReleaseOutcome.RELEASED
