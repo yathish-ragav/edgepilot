@@ -11,22 +11,24 @@
 
 ## Overview
 
-EdgePilot is a research project for comparing learned task offloading and CPU allocation policies with deterministic baselines. Its current implementation is a deterministic, local-only discrete-event simulator. It runs explicitly assigned workloads, models contention for CPU capacity, and exports task outcomes and timing metrics from an installed CLI.
+EdgePilot is a research project for comparing learned task offloading and CPU allocation policies with deterministic baselines. Its deterministic discrete-event simulator runs local, edge, and cloud tasks through a shared execution pipeline. The CLI supports explicit scenarios and paired comparisons of four baseline policies on seeded workloads.
 
 ## Research motivation
 
-Offloading a task can free local compute capacity, but transfer time and destination queues can offset the benefit. Reserving more CPU for one task can shorten its compute time while reducing the capacity available to other tasks. Both decisions affect whether tasks meet their deadlines. EdgePilot starts with a reproducible local execution model so those effects can be inspected before networking and policy decisions are introduced.
+Offloading a task can free local compute capacity, but transfer time and destination queues can offset the benefit. Reserving more CPU for one task can shorten its compute time while reducing the capacity available to other tasks. Both decisions affect whether tasks meet their deadlines. EdgePilot models these trade-offs using virtual time, directional links, destination queues, and fixed CPU reservations.
 
 ## Current implementation
 
-EP-009 delivered the runnable local simulator through PR #6 at merge checkpoint `08ce27b`. The delivery register and open technical debt are recorded in the [project status](docs/development/project-status.md).
+EP-012 delivered integrated local, edge, and cloud execution. EP-013 adds research scenarios, baseline policies, and comparative evaluation. [Project status](docs/development/project-status.md)
 
-| Capability | Delivered behavior |
+| Capability | Implemented behavior |
 | --- | --- |
-| Scenario input | Versioned JSON validates ordered local devices, explicit task assignments, fixed CPU tiers, and virtual timestamps. |
-| Scheduling and CPU | Strict FIFO per destination, fixed non-preemptive CPU grants, and concurrent compute when reservations fit within nominal capacity. |
-| Task outcomes | Execution status and deadline outcome are tracked separately. Tasks can expire in the queue or complete after a deadline miss. |
-| Inspection and replay | Immutable execution and resource snapshots, aggregate metrics, a console summary, and deterministic JSON export. |
+| Scenario input | JSON v1 supports explicit local workloads. JSON v2 adds ordered local, edge, and cloud instances, directional links, and explicit or policy-selected assignments. |
+| Scheduling and CPU | Strict FIFO per destination, fixed non-preemptive CPU grants, and concurrent compute when reservations fit within nominal capacity. Remote downloads begin after CPU release. |
+| Workload generation | Deterministic, seeded compute-heavy, communication-heavy, latency-sensitive, and mixed workloads under balanced or constrained CPU and network conditions. |
+| Admission safety | Checks action structure, configured destinations, matching local origin, remote route availability, and representable stage timing. Valid tasks can wait for CPU, and unreachable fixed destinations produce recorded rejections. |
+| Outcome metrics | Separates execution status from deadline outcome. V2 reports latency, stage timing, throughput, makespan, time-weighted CPU utilization, and destination and tier distributions. |
+| Inspection and replay | Immutable snapshots, console summaries, and deterministic JSON exports. Paired runs record effective inputs, seed, policy configuration, and source provenance. |
 
 ## Quick start
 
@@ -45,15 +47,18 @@ The sync command installs the project and its locked development dependencies. R
 
 ```sh
 uv run --no-sync edgepilot run --scenario configs/scenarios/local-demo.json
+uv run --no-sync edgepilot run --scenario configs/scenarios/remote-demo.json
 ```
 
 ### Scenario configuration
 
 [The bundled demo](configs/scenarios/local-demo.json) uses scenario schema v1. It specifies a scenario ID, ordered devices with nominal CPU capacity in cycles/s, and ordered tasks with demand in cycles, arrival and deadline in virtual seconds, an explicit local destination, and a CPU tier. Low, medium, and high request 25%, 50%, and 75% of the destination's nominal capacity. Task order breaks arrival ties, and configured device order controls dispatch across destinations within a phase. The local workload uses explicit inputs and draws no random samples. See the [CLI and format reference](docs/interfaces/local-simulator.md) for the complete schema, validation rules, and metric definitions.
 
+[The v2 demo](configs/scenarios/remote-demo.json) uses explicit assignments and directional upload and download rates and delays. Its tasks deliver at 2 s locally, 4 s on edge, and 6.5 s on cloud. The cloud task misses its deadline and still completes. For policy-selected v2 workloads, omit the destination and tier from every task and pass `--policy`. [Research scenario reference](docs/interfaces/research-simulator.md)
+
 ### Demonstration results
 
-These are **synthetic, deterministic simulation results** from the installed CLI at the EP-009 checkpoint. The table uses JSON precision for timings that the console rounds.
+These are **synthetic, deterministic simulation results** from the installed CLI using the v1 local demo. The table uses JSON precision for timings that the console rounds.
 
 | Metric | Observed value |
 | --- | ---: |
@@ -96,7 +101,7 @@ Result schema v1 contains the validated scenario, task snapshots in submission o
 
 ## System architecture
 
-### Implemented local simulator
+### Implemented simulator
 
 The CLI loads a validated scenario and invokes the runner. Each run creates fresh pipeline state. The pipeline coordinates lifecycle transitions, the event engine owns virtual time and event order, the scheduler owns waiting queues, and the CPU Resource Manager owns reservation accounting.
 
@@ -104,7 +109,9 @@ The CLI loads a validated scenario and invokes the runner. Each run creates fres
 flowchart TD
     CLI["CLI"] -->|Load input| Loader["Scenario loader"]
     CLI -->|Run validated scenario| Runner["Scenario runner"]
-    Runner -->|Submit and run| Pipeline["Local Execution Pipeline"]
+    Runner -->|Submit and run| Pipeline["Shared Execution Pipeline"]
+    Pipeline -->|Validate arrivals| Safety["Admission safety"]
+    Pipeline -->|Model remote transfers| Network["Static directional links"]
     Pipeline -->|Schedule and process events| Engine["Discrete Event Engine"]
     Pipeline -->|Queue, dispatch, expire, release| FIFO["FIFO Scheduler"]
     FIFO -->|Reserve and release| CPU["CPU Resource Manager"]
@@ -120,26 +127,33 @@ The clock advances directly to the next event in virtual seconds. Events at the 
 
 ```mermaid
 flowchart TD
-    Arrival["Task arrives"] --> Queue["Queued at local destination"]
-    Queue -->|Grant CPU at FIFO head| Running["Running with a fixed reservation"]
-    Queue -->|Deadline while waiting| Expired["Expired and deadline missed"]
-    Running -->|Finish by deadline and release CPU| Met["Completed and deadline met"]
-    Running -->|Deadline passes during compute| Late["Running with deadline missed"]
-    Late -->|Finish and release CPU| Missed["Completed and deadline missed"]
+    Arrival["Task arrives"] --> Safety["Validate assignment"]
+    Safety -->|Invalid action| Rejected["Rejected"]
+    Safety -->|Local| Queue["Destination FIFO"]
+    Safety -->|Edge or cloud| Upload["Upload"]
+    Upload -->|Upload complete before deadline| Queue
+    Upload -->|Deadline reached| Expired["Expired"]
+    Queue -->|Deadline reached| Expired
+    Queue -->|Grant CPU at FIFO head| Running["Compute with a fixed reservation"]
+    Running -->|Release CPU for remote result| Download["Download"]
+    Running -->|Release CPU for local result| Delivered["Delivered"]
+    Download --> Delivered
 ```
 
-A successful dispatch reserves the requested tier and schedules completion after `required_cpu_cycles / allocated_cpu_cycles_per_s` seconds. The pipeline schedules completion before finalizing the provisional dispatch. A recoverable setup failure restores the queue position and rolls back the grant. Once running, the task holds the same allocation until completion releases it. A task completing exactly at its deadline meets it. A waiting task expires at its deadline, while a running task records a miss and continues to completion.
+A successful dispatch reserves the requested tier and schedules completion after `required_cpu_cycles / allocated_cpu_cycles_per_s` seconds. The pipeline schedules completion before finalizing the provisional dispatch. A recoverable setup failure restores the queue position and rolls back the grant. Once running, the task holds the same allocation until completion releases it. Delivery at the deadline is on time. A task still uploading or queued at its deadline expires. A task computing or downloading at its deadline records a miss and can still deliver.
 
 ## Repository structure
 
 | Path | Role |
 | --- | --- |
 | [`src/edgepilot/domain/`](src/edgepilot/domain/) | Immutable task, destination, lifecycle, and resource models. |
-| [`src/edgepilot/simulation/`](src/edgepilot/simulation/) | Event engine (`engine.py`), local pipeline (`local.py`), and scenario runner (`scenario.py`). |
+| [`src/edgepilot/simulation/`](src/edgepilot/simulation/) | Event engine, shared execution pipeline, local adapter, and scenario runners. |
 | [`src/edgepilot/scheduling/`](src/edgepilot/scheduling/) and [`src/edgepilot/resource_management/`](src/edgepilot/resource_management/) | FIFO queues and dispatch in `fifo.py`, CPU accounting in `cpu.py`. |
-| [`src/edgepilot/interfaces/`](src/edgepilot/interfaces/) | `cli.py`, scenario loading in `scenario_json.py`, and export in `result_json.py`. |
-| [`src/edgepilot/evaluation/metrics.py`](src/edgepilot/evaluation/metrics.py) | Local task outcome and timing aggregation. |
-| [`configs/scenarios/`](configs/scenarios/) | Bundled local demo scenario. |
+| [`src/edgepilot/interfaces/`](src/edgepilot/interfaces/) | CLI, scenario validation, and v1 and v2 JSON export. |
+| [`src/edgepilot/networking/`](src/edgepilot/networking/) | Static directional routes and transfer durations. |
+| [`src/edgepilot/baselines/`](src/edgepilot/baselines/) and [`src/edgepilot/safety/`](src/edgepilot/safety/) | Baseline decisions and shared admission checks. |
+| [`src/edgepilot/evaluation/`](src/edgepilot/evaluation/) | Metrics, seeded workload generation, and paired experiments. |
+| [`configs/scenarios/`](configs/scenarios/) | Bundled local v1 and remote v2 demonstration scenarios. |
 | [`tests/`](tests/) | Unit, integration, and CLI system tests. |
 | [`docs/`](docs/) | Architecture proposals, ADRs, interface reference, workflow, and project status. |
 
@@ -148,37 +162,66 @@ A successful dispatch reserves the requested tier and schedules completion after
 The simulator uses Python 3.11 and the standard library at runtime. Hatchling builds the package, uv manages the locked environment, Ruff checks lint and formatting, and pytest with pytest-cov runs tests and measures statement coverage. GitHub Actions runs the checks on Ubuntu for pushes and pull requests targeting `main`. [Project configuration](pyproject.toml) · [CI workflow](.github/workflows/ci.yml)
 
 - **Unit tests** cover component contracts, including event order, CPU accounting, FIFO scheduling, scenario validation, and metric calculations.
-- **Integration tests** exercise the local pipeline under contention and verify scenario orchestration and outcomes.
-- **System tests** exercise the CLI, deterministic JSON replay, and error reporting.
+- **Integration tests** exercise local and remote execution, arrival-time policy decisions, contention, and metric populations.
+- **System tests** exercise the CLI, the reference v1 JSON hash, v2 replay, paired comparison exports, and error reporting.
 
 ```sh
 uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
-uv run --no-sync pytest -q
 uv run --no-sync pytest --cov=edgepilot --cov-report=term-missing
 ```
 
-The local validation snapshot for this README recorded **217 passing tests** and **887/910 statements covered (97.47%)** overall. The local pipeline covered 234/254 statements (92.13%).
+EP-013 independent review returned **APPROVE WITH MINOR COMMENTS** with zero blockers. It reproduced **192 simulations** and verified **330 passing tests** and **95.79% statement coverage**. [Validation record](docs/development/project-status.md#ep-013-validation-and-review)
 
 ## Research direction
 
-The intended study compares deterministic baselines and a learned policy on the same workload configurations and simulator rules. It will vary workload and contention conditions and compare deadline outcomes, latency, and throughput. Reproducible experiments will record configurations, seeds for stochastic workloads, source revisions, and evaluation procedures. The local demo verifies execution and measurement behavior under synthetic assumptions. Policy comparisons and hardware benchmarks require separate evidence.
+### Baseline algorithms
 
-### Planned edge-cloud and learning architecture
+- `local-only` selects the originating device at Medium.
+- `edge-only` selects the first configured edge instance at Medium.
+- `cloud-only` selects the first configured cloud instance at Medium.
+- `earliest-delivery` selects the valid destination and tier with the earliest predicted delivery from current reservations, queues, and known uploads. Ties follow configured destination order, then Low, Medium, High.
 
-Every box below represents planned work or an extension to the current local simulator. Policy proposals are intended to share a safety and feasibility interface and a common execution path. ADR-004 remains proposed, and the remote execution details of ADR-005 remain open.
+Each policy acts once per task at arrival. The comparison generates a workload once per seed and shares it across all four policies. The shared scheduler and resource manager control admission to compute and reserve CPU.
+
+### Paired baseline results
+
+The matrix used four profiles, two infrastructure conditions, and seeds 11, 29, and 47. One pass ran 96 simulations with 1,152 tasks per policy. Deadline misses include expired tasks and late results. Latency is pooled across completed tasks for each policy. [Per-condition results and methodology](docs/development/ep-013-baseline-results.md)
+
+| Policy | Completed | Expired | Deadline misses | Mean latency (s) | P95 latency (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Local-only | 809 | 343 | 679 | 4.7268 | 16.3000 |
+| Edge-only | 687 | 465 | 645 | 4.3519 | 12.0981 |
+| Cloud-only | 844 | 308 | 480 | 3.8056 | 10.5694 |
+| Earliest predicted delivery | 1,129 | 23 | 205 | 2.5931 | 8.5489 |
+
+Local-only led on constrained communication-heavy workloads, with 139 completions and 19 deadline misses versus 138 and 21 for earliest-delivery. All configured routes were reachable in this matrix. The results describe synthetic tasks and static, independent transfer durations. The policies differ in both destination selection and tier selection. Hardware and energy measurements require separate experiments.
+
+```sh
+mkdir -p results/ep-013
+for workload in compute-heavy communication-heavy latency-sensitive mixed; do
+  for conditions in balanced constrained; do
+    uv run --no-sync edgepilot compare --workload "$workload" --conditions "$conditions" \
+      --seeds 11 29 47 --tasks 48 \
+      --output "results/ep-013/${workload}-${conditions}.json" || exit
+  done
+done
+```
+
+### Edge-cloud and learning architecture
+
+The deterministic baseline path is implemented. Dashed arrows show the planned learning and application paths. ADR-004 remains Proposed.
 
 ```mermaid
 flowchart TD
-    Baselines["Deterministic baseline policies"] --> Safety["Safety and feasibility"]
-    DQN["RL environment and DQN policy"] --> Safety
-    Safety --> Execution["Extended simulator execution"]
-    Execution --> Network["Network transfer models"]
-    Network --> Remote["Edge and cloud compute"]
-    Execution --> Evaluation["Comparative evaluation"]
-    Evaluation --> Store["Experiment persistence"]
-    Store --> API["Application API"]
-    API --> Frontend["Frontend"]
+    Baselines["Deterministic baseline policies"] --> Safety["Admission safety"]
+    DQN["RL environment and DQN policy"] -.-> Safety
+    Safety --> Execution["Shared simulator execution"]
+    Execution --> Network["Static network and edge/cloud compute"]
+    Execution --> Evaluation["Paired evaluation and JSON exports"]
+    Evaluation -.-> Store["Experiment persistence"]
+    Store -.-> API["Application API"]
+    API -.-> Frontend["Frontend and deployment"]
 ```
 
 ### Development roadmap
@@ -186,10 +229,11 @@ flowchart TD
 | Stage | Status and scope |
 | --- | --- |
 | Local simulator foundation | Delivered through EP-009, including the CLI and local metrics. |
-| Repository documentation | This README is prepared for independent review before delivery. |
-| Networked execution | Planned network models and edge/cloud execution. Remote transfer, cancellation, failures, and feasibility need further decisions. |
-| Policy integration and evaluation | Planned shared safety interface, deterministic baselines, RL environment, DQN, and controlled comparisons. Observation, action, reward, and training details require approval. |
-| Application interfaces | Planned persistence, API, and frontend. |
+| Networked execution | Delivered through EP-012, including directional links and the integrated local, edge, and cloud pipeline. |
+| Baseline evaluation | EP-013 approved for delivery, pending merge. Includes safety, four baselines, v2 metrics, and paired comparisons. |
+| RL environment and DQN | Pending approval of observation, action, reward, and training contracts. |
+| Energy accounting | Pending an approved power model. |
+| Application interfaces, frontend, and deployment | Pending persistence, API, frontend, and deployment work. |
 
 ## Architecture decisions and documentation
 
@@ -199,9 +243,13 @@ flowchart TD
 | [ADR-002 · CPU resource representation and allocation](docs/decisions/ADR-002-cpu-resource-model.md) | Accepted |
 | [ADR-003 · Task scheduling and queue management](docs/decisions/ADR-003-task-scheduling-policy.md) | Accepted |
 | [ADR-004 · RL observation and action-space design](docs/decisions/ADR-004-rl-observation-action-space.md) | Proposed |
-| [ADR-005 · End-to-end task execution pipeline](docs/decisions/ADR-005-task-execution-pipeline.md) | Proposed overall. Local subset approved. |
+| [ADR-005 · End-to-end task execution pipeline](docs/decisions/ADR-005-task-execution-pipeline.md) | Proposed overall. Deterministic local and remote subsets approved. |
+| [ADR-006 · Network communication model](docs/decisions/ADR-006-network-communication-model.md) | Accepted for the standalone network model. |
+| [ADR-007 · Research scenarios and results](docs/decisions/ADR-007-research-scenarios.md) | Proposed |
+| [ADR-008 · Research metrics](docs/decisions/ADR-008-research-metrics.md) | Proposed |
+| [ADR-009 · Baseline policies and safety](docs/decisions/ADR-009-baseline-policy-safety.md) | Proposed |
 
-The [system overview](docs/architecture/system-overview.md) and [simulator component design](docs/architecture/simulator-component-design.md) describe the proposed broader architecture. The [local simulator reference](docs/interfaces/local-simulator.md) documents the current CLI, JSON formats, metrics, and Python interfaces.
+The [system overview](docs/architecture/system-overview.md) and [simulator component design](docs/architecture/simulator-component-design.md) describe the proposed broader architecture. The [local simulator reference](docs/interfaces/local-simulator.md) covers v1. The [research simulator reference](docs/interfaces/research-simulator.md) covers v2 and paired experiments.
 
 ## Contributing
 

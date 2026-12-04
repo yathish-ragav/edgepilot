@@ -2,12 +2,26 @@
 
 import json
 from dataclasses import asdict
+from decimal import Decimal
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from edgepilot.domain.models import Task
 from edgepilot.simulation.scenario import SimulationResult
 
 RESULT_SCHEMA_VERSION = 1
+
+
+def task_payload(task: Task) -> dict[str, object]:
+    """Emit exact integer timestamps when a float's shortest spelling would round them."""
+    payload = asdict(task)
+    for field, value in (
+        ("arrival_time_s", task.arrival_time_s),
+        ("deadline_time_s", task.deadline_time_s),
+    ):
+        if isinstance(value, float) and value.is_integer() and Decimal(str(value)) != int(value):
+            payload[field] = int(value)
+    return payload
 
 
 def serialize_result(result: SimulationResult) -> str:
@@ -24,7 +38,7 @@ def serialize_result(result: SimulationResult) -> str:
             ],
             "tasks": [
                 {
-                    **asdict(assignment.task),
+                    **task_payload(assignment.task),
                     "destination": asdict(assignment.destination),
                     "tier": assignment.tier,
                 }
@@ -40,7 +54,11 @@ def serialize_result(result: SimulationResult) -> str:
 
 def write_result(path: Path, result: SimulationResult) -> None:
     """Replace the destination only after a complete write in the same directory."""
-    payload = serialize_result(result)
+    write_json_text(path, serialize_result(result))
+
+
+def write_json_text(path: Path, payload: str) -> None:
+    """Atomically publish a serialized JSON document."""
     temporary_path = None
     try:
         with NamedTemporaryFile(

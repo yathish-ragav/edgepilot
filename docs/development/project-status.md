@@ -21,10 +21,11 @@ The project aims to build a reproducible edge-cloud simulator and compare learne
 | EP-009 | Delivered | Runnable local simulator, scenario and result JSON v1, CLI, and initial aggregated metrics (`ed98e6d`, merged in PR #6 at `08ce27b`). |
 | EP-010 | Delivered | Architecture-driven README, reproducible CLI instructions, and verified demo results. EP-010B returned APPROVE WITH MINOR COMMENTS with zero blocking findings. PR #7 merged at `b4f42b7`. |
 | EP-011 | Delivered | Static routes and directional durations under ADR-006. PR #8 merged at `2217552`. |
-| EP-012 | Independently reviewed and owner-approved, pending merge | Shared local, edge and cloud execution, immutable stage snapshots, diagnostic feasibility estimates, and fault-injection regression tests. |
-| Later milestones | Proposed | Advanced networking, safety and policy integration, RL environment, DQN, baseline comparisons, research evaluation, application interfaces, and deployment. |
+| EP-012 | Delivered | Shared local, edge and cloud execution, immutable stage snapshots, diagnostic feasibility estimates, and fault-injection regression tests. PR #9 merged at `1fbdf0f`. |
+| EP-013 | Independently reviewed and owner-approved, pending merge | Research scenario and result JSON v2, strict metrics, seeded workloads, baseline policies, action validation, and paired experiments with provenance. |
+| Later milestones | Proposed | Advanced networking, RL environment and DQN, extended research evaluation, application interfaces, and deployment. |
 
-The delivered checkpoint is EP-011 at `2217552`, estimated at **46/100** by the owner/coordinator. Projected progress after EP-012 merges is **56/100**.
+The delivered checkpoint is EP-012 at `1fbdf0f`, estimated at **56/100** by the owner/coordinator. Projected progress after EP-013 merges is **64/100**.
 
 ## Architecture register
 
@@ -37,6 +38,8 @@ The delivered checkpoint is EP-011 at `2217552`, estimated at **46/100** by the 
 | Execution pipeline | Runs explicitly assigned local, edge and cloud workloads through a shared lifecycle and exposes immutable stage snapshots. It preserves provisional dispatch rollback and releases CPU before remote download. The local adapter exposes the original Python APIs and snapshot fields. |
 | Remote feasibility | Projects delivery from current reservations, FIFO entries and known active uploads at admission and dispatch. Estimates distinguish predicted lateness from unavailable timing and have no effect on scheduling. |
 | Standalone network model | Validates configured local-to-edge/cloud links, exposes ordered immutable route snapshots, and independently calculates upload and download durations. |
+| Research simulator application | Runs v2 explicit and policy-selected tasks over the same pipeline, validates terminal metrics, and exports paired runs with effective scenarios and source provenance. See the [research simulator formats and commands](../interfaces/research-simulator.md). |
+| Baselines and safety | Selects actions at arrival using read-only state. Shared validation checks action structure, route and intrinsic timing. FIFO and the CPU manager handle contention. |
 | Local simulator application | Loads validated, ordered scenario inputs, creates one fresh pipeline per run, aggregates timing and outcome metrics from immutable snapshots, and exposes a CLI with optional deterministic JSON export. See the [local simulator formats](../interfaces/local-simulator.md). |
 
 | Decision | Status |
@@ -47,6 +50,9 @@ The delivered checkpoint is EP-011 at `2217552`, estimated at **46/100** by the 
 | [ADR-004](../decisions/ADR-004-rl-observation-action-space.md) | Proposed |
 | [ADR-005](../decisions/ADR-005-task-execution-pipeline.md) | Proposed overall. Deterministic local and remote subsets approved. |
 | [ADR-006](../decisions/ADR-006-network-communication-model.md) | Accepted for the standalone network model. |
+| [ADR-007](../decisions/ADR-007-research-scenarios.md) | Proposed for owner review. |
+| [ADR-008](../decisions/ADR-008-research-metrics.md) | Proposed for owner review. |
+| [ADR-009](../decisions/ADR-009-baseline-policy-safety.md) | Proposed for owner review. |
 
 ## Validation and review
 
@@ -81,23 +87,30 @@ The delivered checkpoint is EP-011 at `2217552`, estimated at **46/100** by the 
 - The local demo result JSON matched the baseline byte for byte. Its SHA-256 was `ae7b58d9f518317a25d31815f655ec16802d4ef5e3323058ff23b679ab270f5c`.
 - Fault injection covers uncertain release and rollback, failed and partial event publication, and partial enqueue. The independent review returned **APPROVE**, with zero blocking or non-blocking findings. The review confirmed 294 passing tests, 1227/1257 statement coverage (97.61%), exact preservation of the local CLI JSON hash above, and closure of QA-008-04 and QA-008-05. The owner approved delivery.
 
+### EP-013 validation and review
+
+- All **330 tests** passed on Python 3.11.15, including the original 294. Statement coverage was **1729/1805 (95.79%)**. Ruff lint and formatting and Git whitespace checks passed.
+- The installed v1 CLI reproduced the expected SHA-256 `ae7b58d9f518317a25d31815f655ec16802d4ef5e3323058ff23b679ab270f5c`. The installed v2 CLI reproduced 2, 4, and 6.5 s deliveries and restored the three nominal CPU pools.
+- The [paired baseline experiments](ep-013-baseline-results.md) ran four workload profiles, two infrastructure conditions, and three seeds. All eight comparison exports reproduced byte for byte and preserved the source revision and dirty status.
+- Independent review returned **APPROVE WITH MINOR COMMENTS**, with zero blockers. It reproduced **192 simulations** and verified **330 passing tests** and **95.79% statement coverage**. The owner approved delivery. CI verification is pending.
+
 ## Outstanding technical debt
 
 | ID | Follow-up | Status |
 | --- | --- | --- |
 | QA-008-04 | Add a focused regression test for a mismatched provisional dispatch entry or grant identity. | Closed in EP-012 with mismatched task and reservation identities. |
 | QA-008-05 | Add a focused regression test for an exception during normal reservation release. | Closed in EP-012 with an exception after release mutation. |
-| QA-009-01 | The public metrics aggregator accepts inconsistent completed snapshots with missing terminal timestamps. Resolve before generalized evaluation framework integration. | Open, non-blocking |
-| QA-009-02 | The public scenario parser accepts bytes through `json.loads` despite its declared `str` interface. Add an explicit type guard during the next configuration validation enhancement. | Open, non-blocking |
-| QA-009-03 | Large integer scenario timestamps may lose precision during float normalization. The format documents effective normalized values. The standalone network API accepts Python integers and floats and normalizes them to binary64. Precision lost before a value reaches this API cannot be recovered, including a positive source value already rounded to zero. A future scenario parser must validate source numbers before lossy normalization according to an approved numerical contract. Resolve scenario timestamp normalization before research workload generation. | Open, non-blocking |
-| QA-009-04 | Result payloads omit source revision provenance. Establish revision and experiment metadata tracking before reproducible research experiments. | Open, non-blocking |
+| QA-009-01 | The public metrics aggregator accepts inconsistent completed snapshots with missing terminal timestamps. Resolve before generalized evaluation framework integration. | Open for the legacy API. Strict v2 aggregation rejects this case and has regression coverage. |
+| QA-009-02 | The public scenario parser accepts bytes through `json.loads` despite its declared `str` interface. Add an explicit type guard during the next configuration validation enhancement. | Closed locally in EP-013. The parser rejects non-string inputs and has a bytes regression test. |
+| QA-009-03 | Large integer scenario timestamps may lose precision during float normalization. The format documents effective normalized values. The standalone network API accepts Python integers and floats and normalizes them to binary64. Precision lost before a value reaches this API cannot be recovered, including a positive source value already rounded to zero. A future scenario parser must validate source numbers before lossy normalization according to an approved numerical contract. Resolve scenario timestamp normalization before research workload generation. | Closed locally for research inputs. V2 validates source precision for all timestamps. V1 rejects inexact integer-valued timestamps and retains fractional normalization. |
+| QA-009-04 | Result payloads omit source revision provenance. Establish revision and experiment metadata tracking before reproducible research experiments. | Closed locally for paired experiments. Each run records effective inputs, seed, policy, revision, dirty status, and source digest. V1 export retains its original schema. |
 | QA-009-05 | Clean-environment wheel installation was outside independent verification. Complete packaging verification before release. | Open, non-blocking |
 
 ## Deferred functionality and research limitations
 
-- Remote execution is available through Python. The CLI and JSON version 1 continue to support local execution.
+- Remote execution is available through Python and the v2 CLI. Schema v1 continues to support the legacy local format.
 - The static network assumes independent directional transfer durations. Modeled stage failures, shared bandwidth contention, and retransmission remain deferred.
 - Feasibility estimates use known work at the time of prediction. Future arrivals can change actual dispatch and delivery times.
 - RL observation, action, reward, and training contracts require further approval.
-- Stochastic workload generation, energy accounting, time-weighted CPU utilization, and policy comparisons remain deferred.
+- Energy accounting requires an approved power model. The initial comparisons cover deterministic synthetic workload samples under static links.
 - Synthetic CPU rates are model assumptions. Measured hardware performance, trained-agent performance, and research benchmark claims require separate empirical evidence.

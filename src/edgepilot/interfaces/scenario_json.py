@@ -2,6 +2,7 @@
 
 import json
 import math
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from edgepilot.domain.models import (
@@ -38,12 +39,14 @@ def _reject_constant(token: str) -> None:
     raise ValueError(f"non-finite JSON number {token!r}")
 
 
-def _parse_float(token: str) -> float:
-    number = float(token)
-    significand = token.lower().partition("e")[0]
-    if number == 0 and any(digit in significand for digit in "123456789"):
+def _parse_float(token: str) -> Decimal:
+    try:
+        value = Decimal(token)
+    except InvalidOperation as error:
+        raise ValueError("invalid JSON decimal") from error
+    if value != 0 and float(value) == 0:
         raise ValueError(f"JSON number {token!r} underflows to zero")
-    return number
+    return value
 
 
 def _object(value: object, path: str, *keys: str) -> dict[str, object]:
@@ -69,7 +72,7 @@ def _identifier(value: object, path: str) -> str:
 
 
 def _number(value: object, path: str) -> float:
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
+    if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
         try:
             number = float(value)
         except OverflowError as error:
@@ -77,6 +80,19 @@ def _number(value: object, path: str) -> float:
         if math.isfinite(number):
             return number
     raise ValueError(f"{path} must be a finite number")
+
+
+def _timestamp_number(value: object, path: str, *, strict_fractional: bool = False) -> float:
+    normalized = _number(value, path)
+    if isinstance(value, int):
+        exact = normalized == value
+    elif isinstance(value, Decimal) and value == value.to_integral_value():
+        exact = Decimal.from_float(normalized) == value
+    else:
+        exact = not strict_fractional or Decimal(str(normalized)) == value
+    if not exact:
+        raise ValueError(f"{path} must be exactly representable without losing timestamp precision")
+    return normalized
 
 
 def _destination(value: object, path: str) -> DestinationInstance:
@@ -94,7 +110,12 @@ def _assignment(
     obj = _object(value, path, "task_id", "device_id", *_TASK_NUMBERS, "destination", "tier")
     task_id = _identifier(obj["task_id"], f"{path}.task_id")
     device_id = _identifier(obj["device_id"], f"{path}.device_id")
-    numbers = {field: _number(obj[field], f"{path}.{field}") for field in _TASK_NUMBERS}
+    numbers = {
+        field: (_timestamp_number if field.endswith("_time_s") else _number)(
+            obj[field], f"{path}.{field}"
+        )
+        for field in _TASK_NUMBERS
+    }
     try:
         task = Task(task_id=task_id, device_id=device_id, **numbers)
     except ValueError as error:
@@ -112,10 +133,11 @@ def _assignment(
     return LocalAssignment(task, destination, tier)
 
 
-def parse_scenario(source: str) -> LocalScenario:
-    """Decode a JSON document or raise ValueError with the invalid field."""
+def _decode(source: str) -> object:
+    if not isinstance(source, str):
+        raise ValueError("scenario source must be a string")
     try:
-        raw = json.loads(
+        return json.loads(
             source,
             object_pairs_hook=_unique_object,
             parse_constant=_reject_constant,
@@ -125,7 +147,11 @@ def parse_scenario(source: str) -> LocalScenario:
         raise ValueError(f"malformed JSON: {error}") from error
     except RecursionError as error:
         raise ValueError("scenario JSON is nested too deeply") from error
-    obj = _object(raw, "scenario", "schema_version", "scenario_id", "devices", "tasks")
+
+
+def parse_scenario(source: str) -> LocalScenario:
+    """Decode a JSON document or raise ValueError with the invalid field."""
+    obj = _object(_decode(source), "scenario", "schema_version", "scenario_id", "devices", "tasks")
     version = obj["schema_version"]
     if type(version) is not int or version != SCENARIO_SCHEMA_VERSION:
         raise ValueError(f"unsupported schema_version {version!r}; expected integer 1")
