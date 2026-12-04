@@ -11,7 +11,7 @@
 
 ## Overview
 
-EdgePilot is a research project for comparing learned task offloading and CPU allocation policies with deterministic baselines. Its deterministic discrete-event simulator runs local, edge, and cloud tasks through a shared execution pipeline. The CLI supports explicit scenarios and paired comparisons of four baseline policies on seeded workloads.
+EdgePilot is a research project for comparing learned task offloading and CPU allocation policies with deterministic baselines. Its deterministic discrete-event simulator runs local, edge, and cloud tasks through a shared execution pipeline. The CLI supports explicit scenarios, CPU DQN training, and paired comparisons with four deterministic baselines on held-out workloads.
 
 ## Research motivation
 
@@ -19,7 +19,7 @@ Offloading a task can free local compute capacity, but transfer time and destina
 
 ## Current implementation
 
-EP-012 delivered integrated local, edge, and cloud execution. EP-013 adds research scenarios, baseline policies, and comparative evaluation. [Project status](docs/development/project-status.md)
+EP-013 delivered research scenarios, baseline policies, and comparative evaluation through PR #10. EP-014 implements CPU DQN training and held-out evaluation and is approved by the owner for delivery. [Project status](docs/development/project-status.md)
 
 | Capability | Implemented behavior |
 | --- | --- |
@@ -28,11 +28,12 @@ EP-012 delivered integrated local, edge, and cloud execution. EP-013 adds resear
 | Workload generation | Deterministic, seeded compute-heavy, communication-heavy, latency-sensitive, and mixed workloads under balanced or constrained CPU and network conditions. |
 | Admission safety | Checks action structure, configured destinations, matching local origin, remote route availability, and representable stage timing. Valid tasks can wait for CPU, and unreachable fixed destinations produce recorded rejections. |
 | Outcome metrics | Separates execution status from deadline outcome. V2 reports latency, stage timing, throughput, makespan, time-weighted CPU utilization, and destination and tier distributions. |
+| CPU DQN | Gymnasium arrival decisions, nine masked destination-tier actions, chronological rewards, and CPU training with checkpoint export and held-out evaluation. |
 | Inspection and replay | Immutable snapshots, console summaries, and deterministic JSON exports. Paired runs record effective inputs, seed, policy configuration, and source provenance. |
 
 ## Quick start
 
-Use Git, Python 3.11, and [uv](https://docs.astral.sh/uv/getting-started/installation/). Run the following commands in a shell.
+Use Ubuntu x86-64, Git, Python 3.11, and [uv](https://docs.astral.sh/uv/getting-started/installation/). Run the following commands in a shell.
 
 ```sh
 git clone https://github.com/yathish-ragav/edgepilot
@@ -41,7 +42,7 @@ uv sync --locked --all-groups
 uv run --no-sync edgepilot --help
 ```
 
-The sync command installs the project and its locked development dependencies. Run the remaining commands from the repository root.
+The sync command installs the project, CPU-only PyTorch, Gymnasium, NumPy, and the locked development dependencies. Run the remaining commands from the repository root.
 
 ### Run the demonstration
 
@@ -208,14 +209,26 @@ for workload in compute-heavy communication-heavy latency-sensitive mixed; do
 done
 ```
 
+### Train and evaluate a DQN
+
+```sh
+output_dir="$(mktemp -d)"
+uv run --no-sync edgepilot dqn-train --episodes 128 --tasks 32 --seed 17 \
+  --checkpoint "$output_dir/dqn.pt" --output "$output_dir/training.json"
+uv run --no-sync edgepilot dqn-evaluate --tasks 32 \
+  --checkpoint "$output_dir/dqn.pt" --output "$output_dir/evaluation.json"
+```
+
+The reference run used 4,096 arrival decisions. On 512 held-out tasks per policy, DQN completed 89.45% with a 21.88% deadline miss rate. Earliest-delivery reached 98.05% completion with a 15.23% miss rate. [Experiment methodology, full comparison, and limitations](docs/development/ep-014-dqn-results.md)
+
 ### Edge-cloud and learning architecture
 
-The deterministic baseline path is implemented. Dashed arrows show the planned learning and application paths. ADR-004 remains Proposed.
+The deterministic baseline and DQN paths share the simulator. Dashed arrows show planned application work. The RL contracts are Accepted within the reviewed EP-014 scope.
 
 ```mermaid
 flowchart TD
     Baselines["Deterministic baseline policies"] --> Safety["Admission safety"]
-    DQN["RL environment and DQN policy"] -.-> Safety
+    DQN["RL environment and DQN policy"] --> Safety
     Safety --> Execution["Shared simulator execution"]
     Execution --> Network["Static network and edge/cloud compute"]
     Execution --> Evaluation["Paired evaluation and JSON exports"]
@@ -230,8 +243,8 @@ flowchart TD
 | --- | --- |
 | Local simulator foundation | Delivered through EP-009, including the CLI and local metrics. |
 | Networked execution | Delivered through EP-012, including directional links and the integrated local, edge, and cloud pipeline. |
-| Baseline evaluation | EP-013 approved for delivery, pending merge. Includes safety, four baselines, v2 metrics, and paired comparisons. |
-| RL environment and DQN | Pending approval of observation, action, reward, and training contracts. |
+| Baseline evaluation | Delivered through EP-013 in PR #10 at `98762fb`. |
+| RL environment and DQN | Independently reviewed and owner-approved in EP-014, pending merge. |
 | Energy accounting | Pending an approved power model. |
 | Application interfaces, frontend, and deployment | Pending persistence, API, frontend, and deployment work. |
 
@@ -242,12 +255,14 @@ flowchart TD
 | [ADR-001 · Simulation time and execution model](docs/decisions/ADR-001-simulation-model.md) | Accepted |
 | [ADR-002 · CPU resource representation and allocation](docs/decisions/ADR-002-cpu-resource-model.md) | Accepted |
 | [ADR-003 · Task scheduling and queue management](docs/decisions/ADR-003-task-scheduling-policy.md) | Accepted |
-| [ADR-004 · RL observation and action-space design](docs/decisions/ADR-004-rl-observation-action-space.md) | Proposed |
+| [ADR-004 · RL observation and action-space design](docs/decisions/ADR-004-rl-observation-action-space.md) | Accepted within the reviewed EP-014 scope. |
 | [ADR-005 · End-to-end task execution pipeline](docs/decisions/ADR-005-task-execution-pipeline.md) | Proposed overall. Deterministic local and remote subsets approved. |
 | [ADR-006 · Network communication model](docs/decisions/ADR-006-network-communication-model.md) | Accepted for the standalone network model. |
 | [ADR-007 · Research scenarios and results](docs/decisions/ADR-007-research-scenarios.md) | Proposed |
 | [ADR-008 · Research metrics](docs/decisions/ADR-008-research-metrics.md) | Proposed |
 | [ADR-009 · Baseline policies and safety](docs/decisions/ADR-009-baseline-policy-safety.md) | Proposed |
+| [ADR-010 · Arrival-stepped environment and reward](docs/decisions/ADR-010-rl-environment-reward.md) | Accepted within the reviewed EP-014 scope. |
+| [ADR-011 · CPU DQN training and evaluation](docs/decisions/ADR-011-dqn-training-evaluation.md) | Accepted within the reviewed EP-014 scope. |
 
 The [system overview](docs/architecture/system-overview.md) and [simulator component design](docs/architecture/simulator-component-design.md) describe the proposed broader architecture. The [local simulator reference](docs/interfaces/local-simulator.md) covers v1. The [research simulator reference](docs/interfaces/research-simulator.md) covers v2 and paired experiments.
 

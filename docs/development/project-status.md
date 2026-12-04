@@ -22,10 +22,11 @@ The project aims to build a reproducible edge-cloud simulator and compare learne
 | EP-010 | Delivered | Architecture-driven README, reproducible CLI instructions, and verified demo results. EP-010B returned APPROVE WITH MINOR COMMENTS with zero blocking findings. PR #7 merged at `b4f42b7`. |
 | EP-011 | Delivered | Static routes and directional durations under ADR-006. PR #8 merged at `2217552`. |
 | EP-012 | Delivered | Shared local, edge and cloud execution, immutable stage snapshots, diagnostic feasibility estimates, and fault-injection regression tests. PR #9 merged at `1fbdf0f`. |
-| EP-013 | Independently reviewed and owner-approved, pending merge | Research scenario and result JSON v2, strict metrics, seeded workloads, baseline policies, action validation, and paired experiments with provenance. |
-| Later milestones | Proposed | Advanced networking, RL environment and DQN, extended research evaluation, application interfaces, and deployment. |
+| EP-013 | Delivered | Research scenario and result JSON v2, strict metrics, seeded workloads, baseline policies, action validation, and paired experiments with provenance. PR #10 merged at `98762fb`. |
+| EP-014 | Independently reviewed and owner-approved, pending merge | Arrival-stepped Gymnasium environment, masked CPU DQN, and a paired held-out experiment. |
+| Later milestones | Proposed | Advanced networking, extended research evaluation, application interfaces, and deployment. |
 
-The delivered checkpoint is EP-012 at `1fbdf0f`, estimated at **56/100** by the owner/coordinator. Projected progress after EP-013 merges is **64/100**.
+The delivered checkpoint is EP-013 at `98762fb`, estimated at **64/100**. Projected progress after the EP-014 merge is **75/100**.
 
 ## Architecture register
 
@@ -40,6 +41,7 @@ The delivered checkpoint is EP-012 at `1fbdf0f`, estimated at **56/100** by the 
 | Standalone network model | Validates configured local-to-edge/cloud links, exposes ordered immutable route snapshots, and independently calculates upload and download durations. |
 | Research simulator application | Runs v2 explicit and policy-selected tasks over the same pipeline, validates terminal metrics, and exports paired runs with effective scenarios and source provenance. See the [research simulator formats and commands](../interfaces/research-simulator.md). |
 | Baselines and safety | Selects actions at arrival using read-only state. Shared validation checks action structure, route and intrinsic timing. FIFO and the CPU manager handle contention. |
+| RL environment and DQN | Pauses at arrivals, encodes visible state and hard-valid actions, and accounts for terminal rewards through the shared simulator. The CPU learner and comparison CLI export seeded experiment evidence and model provenance. |
 | Local simulator application | Loads validated, ordered scenario inputs, creates one fresh pipeline per run, aggregates timing and outcome metrics from immutable snapshots, and exposes a CLI with optional deterministic JSON export. See the [local simulator formats](../interfaces/local-simulator.md). |
 
 | Decision | Status |
@@ -47,12 +49,14 @@ The delivered checkpoint is EP-012 at `1fbdf0f`, estimated at **56/100** by the 
 | [ADR-001](../decisions/ADR-001-simulation-model.md) | Accepted |
 | [ADR-002](../decisions/ADR-002-cpu-resource-model.md) | Accepted |
 | [ADR-003](../decisions/ADR-003-task-scheduling-policy.md) | Accepted |
-| [ADR-004](../decisions/ADR-004-rl-observation-action-space.md) | Proposed |
+| [ADR-004](../decisions/ADR-004-rl-observation-action-space.md) | Accepted within the reviewed EP-014 scope. |
 | [ADR-005](../decisions/ADR-005-task-execution-pipeline.md) | Proposed overall. Deterministic local and remote subsets approved. |
 | [ADR-006](../decisions/ADR-006-network-communication-model.md) | Accepted for the standalone network model. |
 | [ADR-007](../decisions/ADR-007-research-scenarios.md) | Proposed for owner review. |
 | [ADR-008](../decisions/ADR-008-research-metrics.md) | Proposed for owner review. |
 | [ADR-009](../decisions/ADR-009-baseline-policy-safety.md) | Proposed for owner review. |
+| [ADR-010](../decisions/ADR-010-rl-environment-reward.md) | Accepted within the reviewed EP-014 scope. |
+| [ADR-011](../decisions/ADR-011-dqn-training-evaluation.md) | Accepted within the reviewed EP-014 scope. |
 
 ## Validation and review
 
@@ -92,7 +96,14 @@ The delivered checkpoint is EP-012 at `1fbdf0f`, estimated at **56/100** by the 
 - All **330 tests** passed on Python 3.11.15, including the original 294. Statement coverage was **1729/1805 (95.79%)**. Ruff lint and formatting and Git whitespace checks passed.
 - The installed v1 CLI reproduced the expected SHA-256 `ae7b58d9f518317a25d31815f655ec16802d4ef5e3323058ff23b679ab270f5c`. The installed v2 CLI reproduced 2, 4, and 6.5 s deliveries and restored the three nominal CPU pools.
 - The [paired baseline experiments](ep-013-baseline-results.md) ran four workload profiles, two infrastructure conditions, and three seeds. All eight comparison exports reproduced byte for byte and preserved the source revision and dirty status.
-- Independent review returned **APPROVE WITH MINOR COMMENTS**, with zero blockers. It reproduced **192 simulations** and verified **330 passing tests** and **95.79% statement coverage**. The owner approved delivery. CI verification is pending.
+- Independent review returned **APPROVE WITH MINOR COMMENTS**, with zero blockers. It reproduced **192 simulations** and verified **330 passing tests** and **95.79% statement coverage**. The owner approved delivery. PR #10 merged at `98762fb`.
+
+### EP-014 validation and review
+
+- The [CPU training and held-out evaluation record](ep-014-dqn-results.md) reports 128 episodes, 4,096 training decisions, and the paired comparison with four baselines. DQN trailed earliest-delivery on aggregate completion and deadline misses.
+- All **345 tests** passed on Python 3.11.15, including all 330 checkpoint tests. Statement coverage was **2,213/2,313 (95.68%)**. Locked uv sync, Ruff lint and formatting, and Git whitespace checks passed.
+- The installed v1 local CLI preserved the reference SHA-256 `ae7b58d9f518317a25d31815f655ec16802d4ef5e3323058ff23b679ab270f5c`.
+- Independent review returned **APPROVE WITH MINOR COMMENTS**, with **zero blocking findings**, and independently reproduced the training and held-out evaluation results. The minor documentation finding was resolved by stating the baseline CPU tiers and explaining that the comparison evaluates joint destination and resource-allocation policies. The owner approved delivery and accepted ADR-004, ADR-010, and ADR-011 within the reviewed EP-014 implementation scope. GitHub CI verification for EP-014 is pending.
 
 ## Outstanding technical debt
 
@@ -111,6 +122,6 @@ The delivered checkpoint is EP-012 at `1fbdf0f`, estimated at **56/100** by the 
 - Remote execution is available through Python and the v2 CLI. Schema v1 continues to support the legacy local format.
 - The static network assumes independent directional transfer durations. Modeled stage failures, shared bandwidth contention, and retransmission remain deferred.
 - Feasibility estimates use known work at the time of prediction. Future arrivals can change actual dispatch and delivery times.
-- RL observation, action, reward, and training contracts require further approval.
+- The owner accepted the implemented RL contracts within the reviewed EP-014 scope. The observation is partially observable, and multi-seed learning stability, richer queue features, and reference wait prediction error remain open.
 - Energy accounting requires an approved power model. The initial comparisons cover deterministic synthetic workload samples under static links.
-- Synthetic CPU rates are model assumptions. Measured hardware performance, trained-agent performance, and research benchmark claims require separate empirical evidence.
+- Synthetic CPU rates are model assumptions. The reported DQN results describe the seeded synthetic benchmark. Hardware performance and broader generalization require separate evidence.

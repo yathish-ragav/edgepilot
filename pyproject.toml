@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "An Intelligent Deep Reinforcement Learning Framework for Dynamic Resource Allocation and Task Offloading in Edge-Cloud Computing Networks."
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
-dependencies = []
+dependencies = ["gymnasium>=1.2,<2", "numpy>=2,<3", "torch==2.8.0+cpu"]
 
 [project.scripts]
 edgepilot = "edgepilot.interfaces.cli:main"
@@ -15,6 +15,17 @@ dev = [
     "pytest-cov>=6,<7",
     "ruff>=0.11,<1",
 ]
+
+[tool.uv]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [build-system]
 requires = ["hatchling>=1.26,<2"]

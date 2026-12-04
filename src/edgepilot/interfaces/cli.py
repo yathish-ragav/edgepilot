@@ -135,7 +135,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     comparison.add_argument("--seeds", required=True, nargs="+", type=int)
     comparison.add_argument("--tasks", type=int, default=48, help="tasks per seed (default: 48)")
     comparison.add_argument("--output", required=True, type=Path, help="paired result JSON file")
+    from edgepilot.interfaces.rl_cli import add_commands, run_command
+
+    add_commands(subcommands)
     args = parser.parse_args(argv)
+    if args.command in ("dqn-train", "dqn-evaluate"):
+        return run_command(args)
     if args.command == "compare":
         return _run_comparison(args)
     try:
