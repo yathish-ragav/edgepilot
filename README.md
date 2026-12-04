@@ -19,7 +19,7 @@ Offloading a task can free local compute capacity, but transfer time and destina
 
 ## Current implementation
 
-EP-013 delivered research scenarios, baseline policies, and comparative evaluation through PR #10. EP-014 implements CPU DQN training and held-out evaluation and is approved by the owner for delivery. [Project status](docs/development/project-status.md)
+EP-013 delivered research scenarios, baseline policies, and comparative evaluation through PR #10. EP-014 delivered CPU DQN training and held-out evaluation through PR #11 at `a442b61`. [Project status](docs/development/project-status.md)
 
 | Capability | Implemented behavior |
 | --- | --- |
@@ -221,6 +221,10 @@ uv run --no-sync edgepilot dqn-evaluate --tasks 32 \
 
 The reference run used 4,096 arrival decisions. On 512 held-out tasks per policy, DQN completed 89.45% with a 21.88% deadline miss rate. Earliest-delivery reached 98.05% completion with a 15.23% miss rate. [Experiment methodology, full comparison, and limitations](docs/development/ep-014-dqn-results.md)
 
+### Multi-seed research study
+
+EP-015 adds a two-phase validation and held-out study, with analytical mobile and remote energy calculated from actual execution intervals using synthetic power assumptions. On the five new paired seed blocks, the selected DQN completed 89.51% with 23.75% deadline misses, compared with 86.93% and 26.61% for the reference configuration. Earliest-delivery led with 98.83% completion and 14.61% misses. [Protocol, results, and reproduction commands](docs/development/ep-015-research-results.md)
+
 ### Edge-cloud and learning architecture
 
 The deterministic baseline and DQN paths share the simulator. Dashed arrows show planned application work. The RL contracts are Accepted within the reviewed EP-014 scope.
@@ -244,8 +248,8 @@ flowchart TD
 | Local simulator foundation | Delivered through EP-009, including the CLI and local metrics. |
 | Networked execution | Delivered through EP-012, including directional links and the integrated local, edge, and cloud pipeline. |
 | Baseline evaluation | Delivered through EP-013 in PR #10 at `98762fb`. |
-| RL environment and DQN | Independently reviewed and owner-approved in EP-014, pending merge. |
-| Energy accounting | Pending an approved power model. |
+| RL environment and DQN | Delivered through EP-014 in PR #11 at `a442b61`. |
+| Energy accounting and final evaluation | EP-015 independently approved with zero findings and owner-accepted, pending merge. Independent review confirmed 361 passing tests, 95.02% statement coverage, and replay of all 400 final runs. |
 | Application interfaces, frontend, and deployment | Pending persistence, API, frontend, and deployment work. |
 
 ## Architecture decisions and documentation
@@ -263,6 +267,7 @@ flowchart TD
 | [ADR-009 · Baseline policies and safety](docs/decisions/ADR-009-baseline-policy-safety.md) | Proposed |
 | [ADR-010 · Arrival-stepped environment and reward](docs/decisions/ADR-010-rl-environment-reward.md) | Accepted within the reviewed EP-014 scope. |
 | [ADR-011 · CPU DQN training and evaluation](docs/decisions/ADR-011-dqn-training-evaluation.md) | Accepted within the reviewed EP-014 scope. |
+| [ADR-012 · Analytical energy accounting](docs/decisions/ADR-012-analytical-energy-accounting.md) | Accepted within the reviewed EP-015 scope of synthetic active-stage energy accounting. |
 
 The [system overview](docs/architecture/system-overview.md) and [simulator component design](docs/architecture/simulator-component-design.md) describe the proposed broader architecture. The [local simulator reference](docs/interfaces/local-simulator.md) covers v1. The [research simulator reference](docs/interfaces/research-simulator.md) covers v2 and paired experiments.
 
