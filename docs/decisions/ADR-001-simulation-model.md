@@ -4,6 +4,7 @@
 - **Decision date:** 2026-12-02
 - **Decision owner:** EdgePilot project owner
 - **Clarifications approved:** 2026-12-03 (EP-003B)
+- **Remote execution approved:** EP-012 by the EdgePilot project owner
 
 ## 1. Context
 
@@ -48,7 +49,7 @@ EdgePilot will use a discrete-event simulation engine with virtual time.
 
 The event engine and the reinforcement-learning decision interface will be separate components.
 
-The simulator will process internal events between externally exposed agent decision transitions. The first implementation slice is deterministic local execution. Remote transport and the learning adapter follow in later milestones.
+The simulator will process internal events between externally exposed agent decision transitions. The simulator supports deterministic local, edge and cloud assignments through a shared execution core. The learning adapter remains deferred.
 
 The project owner approved the local-first scope and the clarifications below on 2026-12-03. They define instance-scoped FIFO, the same-timestamp phase barrier, and valid local compute completion timestamps.
 
@@ -62,7 +63,7 @@ The project owner approved the local-first scope and the clarifications below on
 - ResourceAvailabilityChange
 - DispatchDecision
 
-The local slice uses arrivals, compute completions, deadlines and dispatch. Upload and download events are deferred. Completion-related availability updates belong to the completion phase. Independent availability changes require a later contract for phase placement and effects on active reservations.
+Local and remote execution use the same calendar. Positive uploads and downloads schedule events in the completion phase. Completion-related availability updates belong to the completion phase. Independent availability changes require a later contract for phase placement and effects on active reservations.
 
 ## 5. CPU execution and resource sharing
 
@@ -90,7 +91,7 @@ sum(A_i,j for i in R_j) <= C_j
 
 A task's allocation remains reserved throughout its execution in the initial model.
 
-A task may enter the destination queue when its requested allocation is temporarily unavailable, provided the scheduler and safety layer determine that the task remains feasible.
+A task may enter the destination queue when its requested allocation is temporarily unavailable, provided its admission succeeds and it is still before its deadline. Deadline feasibility estimates are diagnostic under ADR-003.
 
 Temporary resource contention is not automatically treated as permanent destination infeasibility.
 
@@ -155,7 +156,7 @@ Simulation time must be monotonic and independent of wall-clock execution time.
 
 All internal durations must use a consistent canonical time unit.
 
-The initial implementation will use seconds internally, with explicit conversions at interfaces and in reports. Reject non-finite timestamps and timestamps earlier than the current virtual time. Local compute must have a finite positive duration and a finite, representable completion timestamp strictly greater than its start. Validate both before committing dispatch. Same-time events do not advance the clock. Zero-duration remote stages require a separate phase-compatible contract.
+The initial implementation will use seconds internally, with explicit conversions at interfaces and in reports. Reject non-finite timestamps and timestamps earlier than the current virtual time. Compute requires a finite positive duration. Every positive-duration stage requires a finite completion timestamp strictly greater than its start in the simulator’s floating-point representation. Validate compute timing before committing dispatch. A zero-duration transfer completes inline in the initiating handler, preserving the active phase. An upload ending at the deadline records its completion and expires without enqueueing. Delivery exactly at the deadline is MET.
 
 ## 9. Consequences
 

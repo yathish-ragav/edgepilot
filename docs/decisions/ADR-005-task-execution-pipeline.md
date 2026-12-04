@@ -5,6 +5,7 @@
 - **Decision date:** 2026-12-03
 - **Decision owner:** EdgePilot project owner
 - **Local execution subset approved:** 2026-12-03 by the EdgePilot project owner (EP-003B)
+- **Remote execution subset approved:** EP-012 by the EdgePilot project owner
 
 ## 1. Context
 
@@ -16,7 +17,7 @@ The simulation must represent these stages explicitly so that latency, resource 
 
 ## 2. Proposed Execution Pipeline
 
-The approved local subset covers §2.1 and the local clauses of §§3–7. The local path is the first implementation slice. The remote path describes the intended stage boundaries for a later milestone. Its transfer and cancellation contracts remain open.
+The approved local and remote subsets cover §§2–7 for the deterministic execution paths described below. The local adapter preserves the existing Python snapshot and assignment APIs, scenario v1, CLI, metrics and result format. Modeled stage failures remain an extension.
 
 ### 2.1 Local Execution
 
@@ -39,15 +40,17 @@ Validate synchronously at arrival. Admission resolves the originating local devi
 
 Terminal execution states have no outgoing transitions. Validate completion events against the active task stage and execution token before applying effects. Stale or duplicate events leave the queue, reservation ledger and outcome records unchanged.
 
-### 2.2 Remote Execution (Deferred)
+### 2.2 Remote Execution
 
 An edge- or cloud-assigned task follows:
 
 CREATED -> PENDING_VALIDATION -> UPLOADING -> QUEUED -> RUNNING -> DOWNLOADING -> COMPLETED
 
-The upload must complete before the task enters its destination compute queue.
+Validate assignment structure and configured endpoints before submission commits. At arrival, an absent route between configured endpoints rejects the task with a reason and a NOT_APPLICABLE deadline outcome. ADR-006 supplies independent directional durations. Positive transfers require finite, advancing completion timestamps. Complete zero-duration transfers inline under ADR-001.
 
-The task enters the destination queue according to its queue-entry timestamp and deterministic sequence number.
+Upload must finish strictly before the deadline to enter the destination FIFO. Queue order uses upload completion time and deterministic enqueue sequence. The pipeline records immutable snapshots of upload start and completion, queue entry, compute start and completion, download start and completion, terminal time, and deadline outcome. Admission and dispatch estimates follow ADR-003.
+
+Each upload or download receives a unique token. Retire it on logical cancellation or validated completion. A completion carrying a known retired transfer identity is harmless. An inconsistent live task, stage, token, or completion timestamp stops the run.
 
 ## 3. CPU Resource Reservation
 
@@ -74,7 +77,7 @@ A task waiting in a queue when its deadline expires must not begin execution.
 
 A running task that reaches its deadline is recorded as a deadline miss but continues execution under the initial non-preemptive policy.
 
-For the later remote milestone, the intended policy is that a task still uploading at its deadline expires before compute and cannot enqueue after expiry. A task already downloading records a miss and continues delivery. Terminate pending upload activity on expiry and prevent stale upload completion from enqueueing the task. The remote milestone must define the mechanics of cancellation, stage failure and zero-duration behavior.
+A task still uploading at its deadline expires and retires the upload token. Its pending calendar event has no effects. If upload completes exactly at the deadline, record the completion timestamp and expire the task without enqueueing. A task already downloading records a miss and continues delivery.
 
 Record deadline outcome independently from execution status. Use PENDING until the deadline result is known. Successful result delivery at or before the deadline is MET. An admitted task with no result at its deadline is MISSED, including expiration or failure exactly at the deadline. A task can be COMPLETED or FAILED while retaining a previously recorded MISSED outcome. Rejection at admission or terminal failure strictly before the deadline uses NOT_APPLICABLE for the deadline outcome while retaining its execution status and reason. Report these outcomes separately.
 
@@ -85,6 +88,8 @@ The pipeline follows the deterministic timestamp and event-priority ordering def
 Dispatch follows the completion and release, deadline, and arrival phases. Events inserted at the current timestamp follow ADR-001's open-phase rules. An expired queue entry cannot use capacity released at the same timestamp.
 
 Completion callbacks must not directly dispatch new tasks before the current timestamp's deadline and arrival events have been processed.
+
+Confirm CPU release exactly once at compute completion before starting remote download. Preserve provisional dispatch rollback when a compute completion event fails to register before publication. Uncertain release or rollback, partial runtime event or queue publication, and invalid runtime stage timing stop the run. Preserve inspection snapshots and avoid retrying uncertain cleanup or returning successful results.
 
 ## 6. Timing Metrics
 
@@ -117,7 +122,7 @@ For remote execution, end-to-end response time includes upload, queue waiting, C
 12. Local delivery exactly at the deadline is MET.
 13. Stale or duplicate completion has no queue, CPU or outcome effects.
 
-Verify upload queue entry and download behavior (items 2, 5 and 6) in the remote milestone. The remaining checks apply to local execution.
+Verify these requirements through mixed workloads, analytical timings, FIFO and deadline boundaries, cancellation, inline transfers, deterministic replay, and fault injection.
 
 ## 8. Consequences
 
@@ -129,9 +134,9 @@ Verify upload queue entry and download behavior (items 2, 5 and 6) in the remote
 
 ## 9. Deferred Extensions
 
-- Remote upload cancellation mechanics, transfer failures and zero-duration transfer ordering.
+- Modeled transport and compute failures.
 - Cancellation of running compute at deadline.
 - Preemptive execution.
 - Network bandwidth reservation and contention.
-- Parallel upload and download streams.
+- Multiple streams within one logical transfer.
 - Advanced network retransmission protocols.

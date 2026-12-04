@@ -220,6 +220,12 @@ class FifoTaskScheduler:
             raise ValueError("result is not this scheduler's pending provisional dispatch")
         return pending
 
+    def validate_provisional_dispatch(self, result: DispatchResult) -> None:
+        """Check the returned entry and grant against the rollback authority."""
+        _, entry, grant = self._require_provisional(result)
+        if result.entry is not entry or result.reservation is not grant:
+            raise SchedulerInvariantError("provisional dispatch entry or grant identity changed")
+
     def finalize_dispatch(self, result: DispatchResult) -> None:
         """Close a successful provisional dispatch and leave its grant active.
 
