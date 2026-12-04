@@ -17,12 +17,12 @@ The project aims to build a reproducible edge-cloud simulator and compare learne
 | EP-005 | Delivered | Deterministic CPU Resource Manager (`0c40bd3`, merged in `2fb39ac`). |
 | EP-006 | Delivered | Deterministic discrete-event engine (`4d90814`, merged in `a1cc533`). |
 | EP-007 | Delivered | Per-destination FIFO scheduler and provisional dispatch (`c20c1ab`, merged in `391a8dd`). |
-| EP-008 | Implemented and independently approved | Deterministic local execution pipeline and scheduler completion release. Delivery pending PR merge. |
-| EP-009 | Proposed | Runnable local simulator, scenario configuration, CLI, and initial aggregated metrics. |
+| EP-008 | Delivered | Deterministic local execution pipeline and scheduler completion release (`cbcafe1`, merged in PR #5 at `f55ee1a`). |
+| EP-009 | Implemented and independently reviewed | EP-009A adds the runnable local simulator, scenario and result JSON v1, CLI, and initial aggregated metrics. EP-009B returned APPROVE WITH MINOR COMMENTS. Delivery is pending PR merge. |
 | EP-010 | Proposed | Professional architectural README and repository presentation. |
 | Later milestones | Proposed | Remote execution, networking, safety and policy integration, RL environment, DQN, baseline comparisons, research evaluation, application interfaces, and deployment. |
 
-The foundation, governance, architecture, and CI work merged in `da36779`. The last merged checkpoint is EP-007 at `391a8dd`, estimated at **28/100**. The projected checkpoint after the EP-008 merge is **34/100**. Both scores are owner/coordinator planning estimates. Production readiness has yet to be measured.
+The foundation, governance, architecture, and CI work merged in `da36779`. The delivered checkpoint is EP-008 at `f55ee1a`, estimated at **34/100**. Progress after the EP-009 merge is projected at **40/100**. These are owner/coordinator planning estimates.
 
 ## Architecture register
 
@@ -33,6 +33,7 @@ The foundation, governance, architecture, and CI work merged in `da36779`. The l
 | Discrete-event engine | Owns virtual time, the event calendar, phase barriers, and insertion-order tie-breaking. |
 | FIFO scheduler | Owns waiting queues, head-only dispatch, expiration, and provisional finalization or rollback. `release_completed(reservation_id: str) -> ReleaseOutcome` forwards validated completion release requests to the CPU Resource Manager and requires any provisional dispatch to be resolved first. |
 | Local execution pipeline | Validates explicitly assigned local batches, coordinates lifecycle and deadline outcomes, and provides immutable snapshots. It inserts completion before finalizing the exact provisional dispatch result and restores lifecycle state and FIFO position on recoverable setup failure. Normal completion requires confirmed release through the scheduler. |
+| Local simulator application | Loads validated, ordered scenario inputs, creates one fresh pipeline per run, aggregates timing and outcome metrics from immutable snapshots, and exposes a CLI with optional deterministic JSON export. See the [local simulator formats](../interfaces/local-simulator.md). |
 
 | Decision | Status |
 | --- | --- |
@@ -44,9 +45,11 @@ The foundation, governance, architecture, and CI work merged in `da36779`. The l
 
 ## Validation and review
 
-- Local suite passed all **153 tests**. Statement coverage was **639/662 (96.53%)** overall and **234/254 (92.13%)** for the local pipeline.
-- Local Ruff lint, formatting, and whitespace checks passed. Remote CI is pending.
+- At the EP-008 checkpoint, the local suite passed **153 tests**. Statement coverage was **639/662 (96.53%)** overall and **234/254 (92.13%)** for the local pipeline.
 - EP-008B independent review verdict was **APPROVE**, with no blocking findings. The owner accepted the two test gaps below for delivery.
+- EP-009B independent review returned **APPROVE WITH MINOR COMMENTS** with zero blocking findings. The owner accepted QA-009-01 through QA-009-05 as open, non-blocking technical debt.
+- Independently verified EP-009 results were **217 passing tests**, including all 153 existing tests, and statement coverage of **887/910 (97.47%)** overall, **234/254 (92.13%)** for the local pipeline, and **248/248** across the five new modules. EP-009C reproduced these results and passed Ruff lint, Ruff formatting, and Git whitespace checks.
+- Two installed CLI invocations produced byte-identical JSON. The synthetic demo matched its hand-calculated metrics and both devices finished with their full CPU capacity available. Remote PR CI and merge are pending.
 
 ## Outstanding technical debt
 
@@ -54,11 +57,16 @@ The foundation, governance, architecture, and CI work merged in `da36779`. The l
 | --- | --- | --- |
 | QA-008-04 | Add a focused regression test for a mismatched provisional dispatch entry or grant identity. | Open, non-blocking |
 | QA-008-05 | Add a focused regression test for an exception during normal reservation release. | Open, non-blocking |
+| QA-009-01 | The public metrics aggregator accepts inconsistent completed snapshots with missing terminal timestamps. Resolve before generalized evaluation framework integration. | Open, non-blocking |
+| QA-009-02 | The public scenario parser accepts bytes through `json.loads` despite its declared `str` interface. Add an explicit type guard during the next configuration validation enhancement. | Open, non-blocking |
+| QA-009-03 | Large integer scenario timestamps may lose precision during float normalization. The format documents effective normalized values. Resolve the numerical contract before research workload generation. | Open, non-blocking |
+| QA-009-04 | Result payloads omit source revision provenance. Establish revision and experiment metadata tracking before reproducible research experiments. | Open, non-blocking |
+| QA-009-05 | Clean-environment wheel installation was outside independent verification. Complete packaging verification before release. | Open, non-blocking |
 
 ## Deferred functionality and research limitations
 
 - Execution supports explicitly assigned local tasks only. Modeled task failure and rejection outcomes remain deferred.
 - Remote transfer, cancellation, stage-failure, zero-duration, and feasibility semantics remain unresolved.
 - RL observation, action, reward, and training contracts require further approval.
-- Workload generation, energy accounting, aggregated evaluation, and policy comparisons remain unimplemented.
+- Stochastic workload generation, energy accounting, time-weighted CPU utilization, and policy comparisons remain deferred.
 - Synthetic CPU rates are model assumptions. Measured hardware performance, trained-agent performance, and research benchmark claims require separate empirical evidence.
