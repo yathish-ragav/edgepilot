@@ -14,6 +14,7 @@ from edgepilot.domain.models import (
 )
 from edgepilot.networking import LinkKey, StaticNetwork
 from edgepilot.resource_management import CpuResourceManager, ReleaseOutcome, ResourceSnapshot
+from edgepilot.safety.actions import Action, rejection_reason, validate_timing
 from edgepilot.scheduling import DispatchOutcome, FifoTaskScheduler, QueueEntry
 from edgepilot.simulation.engine import DiscreteEventEngine, EventPhase, ScheduledEvent
 from edgepilot.simulation.feasibility import (
@@ -23,6 +24,7 @@ from edgepilot.simulation.feasibility import (
     estimate_delivery,
     stage_end,
 )
+from edgepilot.simulation.policy import Candidate, Observation, Policy
 
 
 class DeadlineOutcome(StrEnum):
@@ -49,7 +51,11 @@ class ExecutionAssignment:
 
 @dataclass(frozen=True, slots=True)
 class ExecutionSnapshot:
-    """Raw execution state, with timestamps in virtual seconds."""
+    """Raw execution state, with timestamps in virtual seconds.
+
+    With assignment_selected false, the assignment holds the task and its origin
+    for bookkeeping before a policy returns a structurally complete proposal.
+    """
 
     assignment: ExecutionAssignment
     status: TaskStatus = TaskStatus.CREATED
@@ -69,6 +75,7 @@ class ExecutionSnapshot:
     download_token: int | None = None
     admission_estimate: FeasibilityEstimate | None = None
     dispatch_estimate: FeasibilityEstimate | None = None
+    assignment_selected: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,7 +143,11 @@ class _ExecutionCore:
     """
 
     def __init__(
-        self, capacities: Mapping[DestinationInstance, float], network: StaticNetwork | None = None
+        self,
+        capacities: Mapping[DestinationInstance, float],
+        network: StaticNetwork | None = None,
+        *,
+        policy: Policy | None = None,
     ) -> None:
         capacities = dict(capacities)
         if network is None:
@@ -144,6 +155,7 @@ class _ExecutionCore:
         if not isinstance(network, StaticNetwork) or set(network.destinations) != set(capacities):
             raise ValueError("network destinations must match configured CPU destinations")
         self._network = network
+        self._policy = policy
         self._active_transfers: dict[int, tuple[_TransferCompletion, float]] = {}
         self._retired_transfers: dict[int, _TransferCompletion] = {}
         self._next_transfer_token = 1
@@ -174,7 +186,9 @@ class _ExecutionCore:
                 task_id = assignment.task.task_id
                 if task_id in records:
                     raise ValueError(f"duplicate task ID: {task_id!r}")
-                records[task_id] = ExecutionSnapshot(assignment)
+                records[task_id] = ExecutionSnapshot(
+                    assignment, assignment_selected=self._policy is None
+                )
 
             # Stage the initial calendar so even an insertion failure leaves the
             # pipeline available for a fresh submission.
@@ -294,28 +308,65 @@ class _ExecutionCore:
         if record.status is not TaskStatus.CREATED or now_s != task.arrival_time_s:
             raise PipelineInvariantError(f"invalid arrival for {task.task_id!r}")
         pending = replace(record, status=TaskStatus.PENDING_VALIDATION)
-        self._tasks[task.task_id] = pending
-        if assignment.destination.kind is ExecutionDestination.LOCAL:
-            self._enqueue(pending, now_s)
-            return
+        action = Action(assignment.destination, assignment.tier)
+        if self._policy is not None:
+            action = self._policy.select(self._observe(task, now_s))
+            if (
+                isinstance(action, Action)
+                and isinstance(action.destination, DestinationInstance)
+                and isinstance(action.tier, CpuAllocationTier)
+            ):
+                assignment = ExecutionAssignment(task, action.destination, action.tier)
+                pending = replace(pending, assignment=assignment, assignment_selected=True)
 
-        key = LinkKey(task.device_id, assignment.destination)
-        route = self._network.route(key)
-        if route is None:
+        reason = rejection_reason(task, action, self._network)
+        upload_end = None
+        if reason is None and self._policy is not None:
+            assert action is not None
+            nominal = self._resources.snapshot(assignment.destination).nominal_cpu_cycles_per_s
+            try:
+                upload_end = validate_timing(task, action, self._network, nominal)
+            except (ArithmeticError, ValueError) as error:
+                reason = str(error)
+        if reason is not None:
             self._tasks[task.task_id] = replace(
                 pending,
                 status=TaskStatus.REJECTED,
                 deadline_outcome=DeadlineOutcome.NOT_APPLICABLE,
                 terminal_time_s=now_s,
-                failure_reason="no configured route",
+                failure_reason=reason,
                 admission_estimate=FeasibilityEstimate(FeasibilityOutcome.UNAVAILABLE),
             )
             return
-        upload_end = stage_end(
-            now_s, route.upload.duration_s(task.input_data_bits), "upload", task.task_id
-        )
+
+        self._tasks[task.task_id] = pending
+        if assignment.destination.kind is ExecutionDestination.LOCAL:
+            self._enqueue(pending, now_s)
+            return
+
+        if upload_end is None:
+            key = LinkKey(task.device_id, assignment.destination)
+            duration = self._network.upload_duration_s(key, task.input_data_bits)
+            upload_end = stage_end(now_s, duration, "upload", task.task_id)
         pending = replace(pending, admission_estimate=self._estimate(pending, now_s, upload_end))
         self._start_transfer(pending, TaskStatus.UPLOADING, now_s, upload_end)
+
+    def _observe(self, task: Task, now_s: float) -> Observation:
+        candidates = []
+        for destination in self._scheduler.destinations:
+            nominal = self._resources.snapshot(destination).nominal_cpu_cycles_per_s
+            for tier in CpuAllocationTier:
+                action = Action(destination, tier)
+                if rejection_reason(task, action, self._network) is not None:
+                    continue
+                try:
+                    ready_s = validate_timing(task, action, self._network, nominal)
+                except (ArithmeticError, ValueError):
+                    continue
+                record = ExecutionSnapshot(ExecutionAssignment(task, destination, tier))
+                estimate = self._estimate(record, now_s, ready_s)
+                candidates.append(Candidate(action, estimate))
+        return Observation(task, now_s, self._scheduler.destinations, tuple(candidates))
 
     def _enqueue(self, record: ExecutionSnapshot, now_s: float) -> None:
         assignment = record.assignment
@@ -383,9 +434,11 @@ class _ExecutionCore:
         task = record.assignment.task
         destination = record.assignment.destination
         try:
-            download = self._network.download_duration_s(
-                LinkKey(task.device_id, destination), task.output_data_bits
-            )
+            download = 0.0
+            if destination.kind is not ExecutionDestination.LOCAL:
+                download = self._network.download_duration_s(
+                    LinkKey(task.device_id, destination), task.output_data_bits
+                )
         except (KeyError, ValueError):
             return FeasibilityEstimate(FeasibilityOutcome.UNAVAILABLE)
 
@@ -616,7 +669,23 @@ class ExecutionPipeline(_ExecutionCore):
 
     def submit(self, workload: Iterable[ExecutionAssignment]) -> None:
         """Validate and submit a batch of local, edge and cloud assignments."""
+        if self._policy is not None:
+            raise RuntimeError("use submit_tasks with a policy")
         self._submit(workload)
+
+    def submit_tasks(self, workload: Iterable[Task]) -> None:
+        """Register arrivals for a policy without choosing an action during submission."""
+        if self._policy is None:
+            raise RuntimeError("submit_tasks requires a policy")
+
+        def origins() -> Iterable[ExecutionAssignment]:
+            for task in workload:
+                if not isinstance(task, Task):
+                    raise ValueError("workload entries must be Task objects")
+                origin = DestinationInstance(ExecutionDestination.LOCAL, task.device_id)
+                yield ExecutionAssignment(task, origin, CpuAllocationTier.MEDIUM)
+
+        self._submit(origins())
 
     def snapshots(self) -> tuple[ExecutionSnapshot, ...]:
         """Return immutable snapshots in submission order, even after a stop."""

@@ -34,7 +34,7 @@ Each task object has the following required fields.
 | `destination` | A configured local destination whose `instance_id` matches `device_id`. |
 | `tier` | `"low"`, `"medium"`, or `"high"` for 25%, 50%, or 75% of nominal capacity. |
 
-Validation rejects missing and unknown fields, duplicate object keys, invalid types and ranges, booleans in numeric fields, non-finite numbers, and nonzero JSON numbers that underflow to zero. Numbers use Python floating-point precision after decoding. Compute timings that cannot be represented at dispatch fail through the pipeline. Task order breaks arrival ties. Device order controls per-phase dispatch and final resource order. Empty task arrays are valid, including with zero devices. Empty runs have zero counts, undefined timing and rates, and idle snapshots for any configured devices. Explicit inputs involve no randomness.
+Validation rejects missing and unknown fields, duplicate object keys, invalid types and ranges, booleans in numeric fields, non-finite numbers, and nonzero JSON numbers that underflow to zero. Integer-valued timestamps must be exactly representable in binary64. Fractional timestamps use the legacy floating-point normalization. For remote scenarios and stricter fractional timestamp validation, see the [research simulator format](research-simulator.md). Compute timings that cannot be represented at dispatch fail through the pipeline. Task order breaks arrival ties. Device order controls per-phase dispatch and final resource order. Empty task arrays are valid, including with zero devices. Empty runs have zero counts, undefined timing and rates, and idle snapshots for any configured devices. Explicit inputs involve no randomness.
 
 ## Result schema version 1
 
