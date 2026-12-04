@@ -20,10 +20,11 @@ The project aims to build a reproducible edge-cloud simulator and compare learne
 | EP-008 | Delivered | Deterministic local execution pipeline and scheduler completion release (`cbcafe1`, merged in PR #5 at `f55ee1a`). |
 | EP-009 | Delivered | Runnable local simulator, scenario and result JSON v1, CLI, and initial aggregated metrics (`ed98e6d`, merged in PR #6 at `08ce27b`). |
 | EP-010 | Delivered | Architecture-driven README, reproducible CLI instructions, and verified demo results. EP-010B returned APPROVE WITH MINOR COMMENTS with zero blocking findings. PR #7 merged at `b4f42b7`. |
-| EP-011 | Independently reviewed and owner-approved, pending merge | EP-011A proposed the network architecture. EP-011B approved the standalone model with minor comments and found generalized remote execution unready for implementation. EP-011C accepted the standalone ADR-006 contract. EP-011D implemented static routes and directional durations with focused unit tests. |
-| Later milestones | Proposed | Remote execution, advanced networking, safety and policy integration, RL environment, DQN, baseline comparisons, research evaluation, application interfaces, and deployment. |
+| EP-011 | Delivered | Static routes and directional durations under ADR-006. PR #8 merged at `2217552`. |
+| EP-012 | Independently reviewed and owner-approved, pending merge | Shared local, edge and cloud execution, immutable stage snapshots, diagnostic feasibility estimates, and fault-injection regression tests. |
+| Later milestones | Proposed | Advanced networking, safety and policy integration, RL environment, DQN, baseline comparisons, research evaluation, application interfaces, and deployment. |
 
-The foundation, governance, architecture, and CI work merged in `da36779`. The delivered checkpoint is EP-010 at `b4f42b7`, estimated at **42/100** by the owner/coordinator. Projected delivered progress after EP-011 merges is **46/100**.
+The delivered checkpoint is EP-011 at `2217552`, estimated at **46/100** by the owner/coordinator. Projected progress after EP-012 merges is **56/100**.
 
 ## Architecture register
 
@@ -33,7 +34,8 @@ The foundation, governance, architecture, and CI work merged in `da36779`. The d
 | CPU Resource Manager | Owns per-destination capacity accounting, fixed-tier grants, and deterministic reservation IDs and release outcomes. |
 | Discrete-event engine | Owns virtual time, the event calendar, phase barriers, and insertion-order tie-breaking. |
 | FIFO scheduler | Owns waiting queues, head-only dispatch, expiration, and provisional finalization or rollback. `release_completed(reservation_id: str) -> ReleaseOutcome` forwards validated completion release requests to the CPU Resource Manager and requires any provisional dispatch to be resolved first. |
-| Local execution pipeline | Validates explicitly assigned local batches, coordinates lifecycle and deadline outcomes, and provides immutable snapshots. It inserts completion before finalizing the exact provisional dispatch result and restores lifecycle state and FIFO position on recoverable setup failure. Normal completion requires confirmed release through the scheduler. |
+| Execution pipeline | Runs explicitly assigned local, edge and cloud workloads through a shared lifecycle and exposes immutable stage snapshots. It preserves provisional dispatch rollback and releases CPU before remote download. The local adapter exposes the original Python APIs and snapshot fields. |
+| Remote feasibility | Projects delivery from current reservations, FIFO entries and known active uploads at admission and dispatch. Estimates distinguish predicted lateness from unavailable timing and have no effect on scheduling. |
 | Standalone network model | Validates configured local-to-edge/cloud links, exposes ordered immutable route snapshots, and independently calculates upload and download durations. |
 | Local simulator application | Loads validated, ordered scenario inputs, creates one fresh pipeline per run, aggregates timing and outcome metrics from immutable snapshots, and exposes a CLI with optional deterministic JSON export. See the [local simulator formats](../interfaces/local-simulator.md). |
 
@@ -43,7 +45,7 @@ The foundation, governance, architecture, and CI work merged in `da36779`. The d
 | [ADR-002](../decisions/ADR-002-cpu-resource-model.md) | Accepted |
 | [ADR-003](../decisions/ADR-003-task-scheduling-policy.md) | Accepted |
 | [ADR-004](../decisions/ADR-004-rl-observation-action-space.md) | Proposed |
-| [ADR-005](../decisions/ADR-005-task-execution-pipeline.md) | Proposed overall. Local subset approved. |
+| [ADR-005](../decisions/ADR-005-task-execution-pipeline.md) | Proposed overall. Deterministic local and remote subsets approved. |
 | [ADR-006](../decisions/ADR-006-network-communication-model.md) | Accepted for the standalone network model. |
 
 ## Validation and review
@@ -69,27 +71,22 @@ The foundation, governance, architecture, and CI work merged in `da36779`. The d
 - EP-011C/D records owner approval and implements the standalone model. Local tests cover the network portions of A, B, C, E, F, K, and L. Case F verifies repeatable interleaved duration lookups. Concurrent transfer lifecycle behavior remains outside this validation.
 - Local validation passed Ruff lint and formatting and all **270 tests**, including 53 new network tests. Statement coverage was **991/1014 (97.73%)** overall and **104/104 (100%)** across networking. Two installed CLI runs reproduced the baseline output and byte-identical JSON.
 
-- The EP-011 implementation review returned **APPROVE WITH MINOR COMMENTS**, with zero blocking findings. In EP-011F the owner approved delivery and accepted both findings as documented limitations. QA-009-03 records the binary64 input boundary and future parser responsibility. The Case F description records the scope of its repeatability check. Delivery awaits merge.
+- The EP-011 implementation review returned **APPROVE WITH MINOR COMMENTS**, with zero blocking findings. In EP-011F the owner approved delivery and accepted both findings as documented limitations. QA-009-03 records the binary64 input boundary and future parser responsibility. The Case F description records the scope of its repeatability check. PR #8 merged at `2217552`.
 
-### Proposed requirements for remote integration
+### EP-012 implementation, validation and review
 
-These requirements await approval as part of a future remote pipeline decision.
-
-- Define explicit fail-stop behavior for partial calendar or queue publication.
-- Include known active uploads in feasibility projections.
-- Handle upload completion exactly at the deadline without enqueueing.
-- Complete zero-duration transfers in the initiating handler.
-- Recognize retired stage tokens.
-- Use a shared execution core with a local compatibility adapter.
-- Include QA-008-04 and QA-008-05 in regression acceptance.
-- Correct Case J for a deadline of 3 s. The low task starts at 3 s, finishes compute at 4 s, and delivers at 5 s.
+- The Python API accepts explicit assignments through `edgepilot.simulation.execution.ExecutionPipeline`. Task snapshots record transfer tokens, stage timestamps and admission and dispatch estimates. The existing `LocalExecutionPipeline` adapter continues to serve scenario JSON v1, metrics, the CLI and result JSON v1.
+- On Python 3.11, Ruff lint and formatting, Git whitespace checks, and **294 tests** passed. This includes the 270 baseline tests and 24 new integration cases. Statement coverage was **1227/1257 (97.61%)** overall, **361/385 (93.77%)** for the execution core, **61/64 (95.31%)** for feasibility, and **44/44 (100%)** for the local adapter.
+- The mixed synthetic fixture starts three 100-cycle tasks at 0 s with Medium allocations. Nominal local, edge and cloud capacities are 100, 200 and 400 cycles/s. Each task has 80 input bits and 40 output bits. Edge upload and download take 2 s and 1 s. Cloud upload and download each take 3 s. Expected deliveries of 2, 4 and 6.5 s matched observed results. The fixture uses no randomness and verifies event replay and final resource restoration.
+- The local demo result JSON matched the baseline byte for byte. Its SHA-256 was `ae7b58d9f518317a25d31815f655ec16802d4ef5e3323058ff23b679ab270f5c`.
+- Fault injection covers uncertain release and rollback, failed and partial event publication, and partial enqueue. The independent review returned **APPROVE**, with zero blocking or non-blocking findings. The review confirmed 294 passing tests, 1227/1257 statement coverage (97.61%), exact preservation of the local CLI JSON hash above, and closure of QA-008-04 and QA-008-05. The owner approved delivery.
 
 ## Outstanding technical debt
 
 | ID | Follow-up | Status |
 | --- | --- | --- |
-| QA-008-04 | Add a focused regression test for a mismatched provisional dispatch entry or grant identity. | Open, non-blocking |
-| QA-008-05 | Add a focused regression test for an exception during normal reservation release. | Open, non-blocking |
+| QA-008-04 | Add a focused regression test for a mismatched provisional dispatch entry or grant identity. | Closed in EP-012 with mismatched task and reservation identities. |
+| QA-008-05 | Add a focused regression test for an exception during normal reservation release. | Closed in EP-012 with an exception after release mutation. |
 | QA-009-01 | The public metrics aggregator accepts inconsistent completed snapshots with missing terminal timestamps. Resolve before generalized evaluation framework integration. | Open, non-blocking |
 | QA-009-02 | The public scenario parser accepts bytes through `json.loads` despite its declared `str` interface. Add an explicit type guard during the next configuration validation enhancement. | Open, non-blocking |
 | QA-009-03 | Large integer scenario timestamps may lose precision during float normalization. The format documents effective normalized values. The standalone network API accepts Python integers and floats and normalizes them to binary64. Precision lost before a value reaches this API cannot be recovered, including a positive source value already rounded to zero. A future scenario parser must validate source numbers before lossy normalization according to an approved numerical contract. Resolve scenario timestamp normalization before research workload generation. | Open, non-blocking |
@@ -98,8 +95,9 @@ These requirements await approval as part of a future remote pipeline decision.
 
 ## Deferred functionality and research limitations
 
-- Execution supports explicitly assigned local tasks only. Modeled task failure and rejection outcomes remain deferred.
-- Remote transfer, cancellation, stage-failure, zero-duration, and feasibility semantics remain unresolved.
+- Remote execution is available through Python. The CLI and JSON version 1 continue to support local execution.
+- The static network assumes independent directional transfer durations. Modeled stage failures, shared bandwidth contention, and retransmission remain deferred.
+- Feasibility estimates use known work at the time of prediction. Future arrivals can change actual dispatch and delivery times.
 - RL observation, action, reward, and training contracts require further approval.
 - Stochastic workload generation, energy accounting, time-weighted CPU utilization, and policy comparisons remain deferred.
 - Synthetic CPU rates are model assumptions. Measured hardware performance, trained-agent performance, and research benchmark claims require separate empirical evidence.

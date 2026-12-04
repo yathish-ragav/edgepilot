@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Decision date:** 2026-12-02
-- **Accepted:** 2026-12-03 by the EdgePilot project owner (EP-003B). Remote queue entry is specified here. Transfer and remote deadline-feasibility details remain deferred.
+- **Accepted:** 2026-12-03 by the EdgePilot project owner (EP-003B). The project owner approved remote deadline feasibility and dispatch behavior in EP-012.
 
 ## 1. Context
 
@@ -32,7 +32,7 @@ The safety layer validates decisions. The scheduler alone mutates compute queues
 
 Use one FIFO compute queue per destination instance, keyed by kind and instance ID. The first slice supports local instances.
 
-Order tasks by compute-queue entry timestamp and a monotonically increasing enqueue sequence assigned by the scheduler in deterministic event-processing order. Process same-time local admissions in event sequence order. Each admission sees earlier admissions at that timestamp, and dispatch waits for the arrival phase to close. Local tasks enter on admission. In the remote milestone, tasks enter on successful upload completion. An earlier task arrival can therefore enter behind a later arrival whose upload finishes first.
+Order tasks by compute-queue entry timestamp and a monotonically increasing enqueue sequence assigned by the scheduler in deterministic event-processing order. Process same-time local admissions in event sequence order. Each admission sees earlier admissions at that timestamp, and dispatch waits for the arrival phase to close. Local tasks enter on admission. Remote tasks enter on successful upload completion strictly before their deadline. An earlier task arrival can therefore enter behind a later arrival whose upload finishes first.
 
 A task waiting in a queue does not reserve CPU capacity.
 
@@ -70,17 +70,17 @@ Resource release must occur exactly once.
 
 ## 6. Task Lifecycle
 
-ADR-005 defines valid transitions and independent deadline outcomes. The scheduler enqueues an admitted local task and removes it when it starts or expires. Remote upload and result delivery belong to the later pipeline milestone. Terminal tasks cannot return to a compute queue.
+ADR-005 defines valid transitions and independent deadline outcomes. The scheduler enqueues an admitted local task and removes it when it starts or expires. The execution pipeline handles uploads and result delivery under ADR-005. Terminal tasks cannot return to a compute queue.
 
 ## 7. Deadline Handling
 
 Deadlines are absolute virtual timestamps. In the deadline phase, remove each expired queued task, including tasks behind the head, and record its expiration through the pipeline. It cannot receive a reservation at or after its deadline. Running tasks retain their fixed grants and may finish late. Deadline estimates can be recorded for diagnostics. Admission validation and the hard local dispatch conditions in §4 govern execution.
 
-The remote milestone must define action-specific feasibility at admission and re-evaluate it at dispatch using the current time and remaining queue, compute and communication delays as applicable. The remote contract must specify the consequence of a failed estimate. Local dispatch continues to follow §4.
+Record a read-only remote feasibility estimate at admission and again at dispatch. Project delivery using current CPU grants and their scheduled releases, FIFO entries ahead of the assignment, and known in-flight uploads that will enqueue ahead of it. Use the remaining applicable upload, queue, compute and download timing. Exclude future arrivals. Distinguish an unavailable estimate from predicted lateness. A prediction that the task expires before dispatch is late with no delivery timestamp. Predictions have no effect on eligibility, including for a valid task that can start before its deadline and is predicted to deliver late. Local and remote dispatch follow the hard constraints in §4.
 
 ## 8. Completion and Resource Release
 
-A validated compute completion requests release by reservation ID during the completion phase. The Resource Manager performs the release. The pipeline then records local completion or, in the remote milestone, proceeds to result delivery without holding CPU. The event engine finishes deadline and arrival processing before dispatching more work. Stale completion events have no scheduling, accounting or outcome effects.
+A validated compute completion requests release by reservation ID during the completion phase. The Resource Manager performs the release. The pipeline then records local completion or proceeds to result delivery without holding CPU. The event engine finishes deadline and arrival processing before dispatching more work. Known retired completion identities have no scheduling, accounting or outcome effects. Inconsistent live identities stop the run.
 
 ## 9. Deferred Scheduling Extensions
 
