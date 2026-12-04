@@ -255,6 +255,18 @@ class FifoTaskScheduler:
             raise SchedulerInvariantError("could not restore the queue after release") from error
         return entry
 
+    def release_completed(self, reservation_id: str) -> ReleaseOutcome:
+        """Request release after the caller validates a running task's completion.
+
+        Raise ValueError if a provisional dispatch is unresolved or if the
+        Resource Manager rejects the ID type. No queue entries are changed.
+        The Resource Manager owns accounting and distinguishes RELEASED,
+        ALREADY_RELEASED and UNKNOWN_RESERVATION. Only RELEASED confirms
+        completion cleanup.
+        """
+        self._require_resolved_dispatch()
+        return self._resources.release(reservation_id)
+
     def expire_waiting(
         self, destination: DestinationInstance, now_s: float
     ) -> tuple[QueueEntry, ...]:
