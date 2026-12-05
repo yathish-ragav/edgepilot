@@ -247,3 +247,9 @@ logs/
 Thumbs.db
 
 .env
+
+# Console frontend and browser test output
+/frontend/node_modules/
+/frontend/dist/
+/frontend/test-results/
+/frontend/playwright-report/

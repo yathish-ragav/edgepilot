@@ -114,12 +114,9 @@ Responsibilities:
 
 ### 3.8 Interfaces and Visualization
 
-Planned responsibilities:
+The owner-approved EP-016 delivery candidate adds a FastAPI adapter and a React research console for recorded task execution, resource utilization, and evaluation metrics. [ADR-013](../decisions/ADR-013-console-modular-monolith.md) and [ADR-014](../decisions/ADR-014-console-postgresql.md) are Accepted within the verified trusted-local, single-API, single-operator scope.
 
-- Expose experiment and system information through an API.
-- Persist selected experiment results.
-- Provide performance dashboards.
-- Visualize task execution, resource utilization and evaluation metrics.
+Compose publishes the web proxy on loopback. The simulation worker has a time-bounded process boundary without a security isolation guarantee. PostgreSQL retains committed results and queued jobs across API restarts, and the dispatcher marks orphaned running jobs interrupted. Multi-API deployment, public security, backups, and retention are outside the verified scope.
 
 ## 4. Main Decision Cycle
 
@@ -167,7 +164,7 @@ No performance improvement will be claimed without experimental evidence.
 
 The deterministic Edge-Cloud Simulator Foundation starts with local device instances, CPU accounting, virtual time, FIFO dispatch, local execution and reproducible outcome records. A queued task expires at its deadline. A running task keeps its grant and can finish late. An admitted local task can start strictly before its deadline when predicted to finish late. Completion exactly at the deadline meets it.
 
-Later slices add edge and cloud transfers, energy accounting, and the RL adapter. Backend services and dashboards follow validation of the simulator foundation.
+Later slices add edge and cloud transfers, energy accounting, and the RL adapter. The EP-016 candidate layers the console and persistence over the validated simulator foundation.
 
 ## 8. Open Architecture Decisions
 

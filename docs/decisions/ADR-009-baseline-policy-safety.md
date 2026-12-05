@@ -1,6 +1,6 @@
 # ADR-009 — Baseline policies and admission safety
 
-- **Status** — Proposed for owner review. Implements the baseline and safety requirements authorized in EP-013. ADR-004 remains Proposed.
+- **Status** — Proposed for owner review. Implements the baseline and safety requirements authorized in EP-013. ADR-004 is Accepted within the reviewed EP-014 scope.
 
 ## Context
 
