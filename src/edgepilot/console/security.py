@@ -13,6 +13,10 @@ from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+DEMO_COOKIE = "__Host-edgepilot-demo"
+DEMO_SESSION_SECONDS = 24 * 60 * 60
+DEMO_PATH = "/api/v1/demo"
+PROBE_PATH = "/api/v1/deployment-ready"
 COOKIE = "__Host-edgepilot"
 SESSION_SECONDS = 8 * 60 * 60
 PUBLIC_READS = frozenset(
@@ -24,6 +28,15 @@ PUBLIC_READS = frozenset(
         "/api/v1/artifacts/training",
     }
 )
+DEMO_RESULT = re.compile(r"/api/v1/demo/runs/[a-f0-9-]{36}(?:/result)?")
+
+
+def visitor_digest(token: str | None) -> str | None:
+    if token is not None and re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+        return hashlib.sha256(token.encode("ascii")).hexdigest()
+    return None
+
+
 LOGIN = "/api/v1/session/login"
 
 
@@ -89,9 +102,10 @@ class Sessions:
 
 
 class HostedBoundary:
-    def __init__(self, app: ASGIApp, sessions: Sessions) -> None:
+    def __init__(self, app: ASGIApp, sessions: Sessions, gateway_secret: str | None) -> None:
         self.app = app
         self.sessions = sessions
+        self.gateway_secret = gateway_secret
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -102,12 +116,33 @@ class HostedBoundary:
         public_read = method == "GET" and (
             path in PUBLIC_READS or re.fullmatch(r"/api/v1/artifacts/training/[a-z0-9-]+", path)
         )
-        if method not in {"GET", "HEAD", "OPTIONS"} and request.headers.getlist("origin") != [
+        probe = method == "GET" and path in {"/api/v1/health", PROBE_PATH}
+        demo_route = self.gateway_secret is not None and (
+            (method == "POST" and path in {f"{DEMO_PATH}/runs", f"{DEMO_PATH}/validate"})
+            or (
+                method == "GET" and (path == f"{DEMO_PATH}/policies" or DEMO_RESULT.fullmatch(path))
+            )
+        )
+        keys = request.headers.getlist("x-edgepilot-gateway")
+        if (
+            self.gateway_secret is not None
+            and not probe
+            and not (
+                len(keys) == 1
+                and secrets.compare_digest(
+                    keys[0].encode("latin1"), self.gateway_secret.encode("ascii")
+                )
+            )
+        ):
+            status, code, message = 403, "gateway_required", "Use the EdgePilot frontend."
+        elif method not in {"GET", "HEAD", "OPTIONS"} and request.headers.getlist("origin") != [
             self.sessions.config.origin
         ]:
             status, code, message = 403, "invalid_origin", "Expected the configured HTTPS origin."
         elif not (
             public_read
+            or demo_route
+            or (probe and self.gateway_secret is not None)
             or (method == "POST" and path == LOGIN)
             or self.sessions.authorized(request.cookies.get(COOKIE))
         ):

@@ -26,10 +26,11 @@ The project aims to build a reproducible edge-cloud simulator and compare learne
 | EP-014 | Delivered | Arrival-stepped Gymnasium environment, masked CPU DQN, and a paired held-out experiment. PR #11 merged at `a442b61`. |
 | EP-015 | Delivered | Analytical energy accounting and a 400-run, validation-selected DQN comparison across workload and learner seeds. PR #12 merged at `c433e59`. |
 | EP-016 | Delivered in PR #13 at `5e2ed1c` | Versioned API, durable execution history, reconstructed replay, research archive, architecture workspace, and local React research console. |
-| EP-017 | Owner-accepted delivery candidate | Access control, isolation, artifact integrity, retention, and resource-abuse protections before public deployment, plus release documentation and the first stable v1.0.0 release. |
+| EP-017 | Delivered in PR #14 at `f0f3f10` | Loopback hosted access control and verified release preparation. Internet ingress and v1.0.0 publication require separate approval. |
+| Cloud deployment | Implemented and verified locally on `feat/cloud-deployment` | Anonymous preset runs, Vercel gateway, Railway launcher and PostgreSQL migration. ADR-016 and internet-facing operation await owner review. |
 | Later milestones | Proposed | Dynamic networking, live telemetry, and physical orchestration. |
 
-The delivered checkpoint is EP-016 at `5e2ed1c` (PR #13), estimated at **93/100**. EP-017 is an owner-accepted delivery candidate awaiting merge and separate publication and deployment approvals.
+The delivered checkpoint is EP-017 in PR #14 at `f0f3f10e118fbdd83b6bd7632ebaa755604c9e03`. The cloud deployment candidate builds on that revision.
 
 ## Architecture register
 
@@ -65,6 +66,7 @@ The delivered checkpoint is EP-016 at `5e2ed1c` (PR #13), estimated at **93/100*
 | [ADR-013](../decisions/ADR-013-console-modular-monolith.md) | Accepted within the verified EP-016 trusted-local, single-API, single-operator scope. |
 | [ADR-014](../decisions/ADR-014-console-postgresql.md) | Accepted within the verified EP-016 trusted-local, single-API, single-operator scope. |
 | [ADR-015](../decisions/ADR-015-hosted-security.md) | Accepted within the verified EP-017 single-operator, hosted-security, and loopback-staging scope. |
+| [ADR-016](../decisions/ADR-016-cloud-demo.md) | Proposed for owner review. Cloud candidate verified locally. |
 
 ## Validation and review
 
@@ -205,10 +207,25 @@ Staging CI and the runbook now grant key access to nginx UID 101 using an ACL. A
 
 The 11 inventoried files matched SHA-256 and total 29,262,260 bytes before packaging. Both seed-17 checkpoint identities matched the selection and loaded with the weight-only reader. Inspection of report fields and checkpoint metadata found synthetic experiment records and research provenance, with no private experiment history, credentials, or personal data identified. Raw research records remain necessary for the frozen inventory and offline reproduction. The public console serves projections and the curated demonstration.
 
-The architecture register displays the owner-accepted ADR-015 scope. Public deployment approval is separate and depends on the host and operational gates in the [deployment runbook](deployment.md). The established evidence remains 374 Python tests and 3,152/3,384 statements covered (93.14%), eight browser checks, both Compose modes, clean wheel installation, and a PostgreSQL dump and isolated restore. Delivered progress remains 93/100.
+The architecture register displays the owner-accepted ADR-015 scope. Public deployment approval is separate and depends on the host and operational gates in the [deployment runbook](deployment.md). The established evidence remains 374 Python tests and 3,152/3,384 statements covered (93.14%), eight browser checks, both Compose modes, clean wheel installation, and a PostgreSQL dump and isolated restore.
 
 ### EP-017 owner acceptance and source delivery
 
-The owner accepted EP-017 and ADR-015 within the verified single-operator, hosted-security, and loopback-staging scope. The owner approved preparation of the eleven-file EP-015 inventory and delivery of the source on `feat/v1-release`. Main remains at the delivered EP-016 checkpoint for this candidate. Merge, external asset publication, and opening internet ingress require separate approval.
+The owner accepted EP-017 and ADR-015 within the verified single-operator, hosted-security, and loopback-staging scope. The owner approved preparation of the eleven-file EP-015 inventory and delivery of the source on `feat/v1-release`. This approval preceded the PR #14 merge. External asset publication and opening internet ingress require separate approval.
 
 Final focused checks reconciled all fifteen ADR statuses, passed frontend lint and typecheck, ten frontend unit tests, 77 focused Python unit tests, Ruff, and Git whitespace checks. The curated public demonstration matched the deterministic CLI export. The locally prepared research archive contained exactly the eleven approved files, all matching the unchanged manifest. The final wheel's metadata, CLI entry point, and internal file hashes were verified. Installation into a clean environment reproduced the legacy CLI SHA-256.
+
+
+### Cloud deployment candidate
+
+The `feat/cloud-deployment` branch adds visitor-owned preset simulations to the existing hosted console. The candidate uses a Vercel same-origin Node gateway, one Railway FastAPI process and elected dispatcher, private PostgreSQL and a separately pinned EP-015 startup archive. See the [proposed decision](../decisions/ADR-016-cloud-demo.md) and [provider runbook](cloud-deployment.md).
+
+- All **386 Python tests** passed against an isolated PostgreSQL 14.24 database with the approved archive provisioned. The suite exercised both CPU DQN checkpoints, cross-visitor and private-run isolation, shared queue saturation, concurrent admission at the global quota, retention, dispatcher handoff, interrupted recovery and artifact rejection. Concurrent Alembic upgrades from revision `0001_console_runs` preserved its private row. The downgrade guard rejected removal of the ownership column with visitor rows present, and `alembic check` found no schema drift.
+- The repository-root API Docker image built with the locked dependencies. A disposable container reported UID 10001, PyTorch `2.8.0+cpu` and CUDA unavailable. The image was approximately 286 MB as reported by Docker. The CPU PyTorch import reached approximately 211 MiB peak resident memory inside a one-vCPU, one-GiB container.
+- A clean locked npm install, lint, TypeScript build and **10 frontend unit tests** passed on Node 22.23.2. **Two Chromium tests** passed with production static assets, the Node gateway, Railway launcher, authenticated artifact download and PostgreSQL behind loopback TLS. They exercised anonymous optimized inference and result views, operator cookie forwarding, independent browser denial and direct API rejection. The test harness emulated the Vercel rewrite.
+- Both existing Compose profiles ran in isolated projects with PostgreSQL 16, the migrated API and nginx reporting ready. Two trusted-local Chromium workflows and one existing hosted HTTPS workflow passed, including private experiments and approved EP-015 views. Verification containers were stopped after the checks.
+- The legacy CLI reproduced SHA-256 `ae7b58d9f518317a25d31815f655ec16802d4ef5e3323058ff23b679ab270f5c`. Ruff lint and formatting passed. The test tooling reported the existing Starlette TestClient deprecation, locked ESLint deprecation and Plotly bundle-size warning.
+- Independent GitHub Copilot review returned **APPROVE WITH MINOR COMMENTS**, with zero blocking findings. The owner verified all three checksums in `artifacts/ep-017-v1.0.0.AYpxwS/` for the wheel, EP-015 archive, and manifest. The local artifact availability concern is resolved.
+- The owner authorized committing and pushing the source. ADR-016 remains Proposed pending actual Vercel and Railway verification and final owner acceptance.
+- GitHub Actions runs the Railway migration entry point against PostgreSQL, the artifact-independent console regressions, and a gateway check that preview API access fails closed. Checks requiring the private approved archive remain in the local deployment verification procedure.
+- Provider resources, an external archive upload and public ingress await owner authorization. Vercel routing, preview isolation, cookie and cache behavior at the provider edge, WAF, Railway private DNS, billing controls, live deployment handoff and production backup/restore remain provider acceptance checks.

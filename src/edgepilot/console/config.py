@@ -24,6 +24,8 @@ def database_url() -> URL:
             database=os.getenv("POSTGRES_DB", "edgepilot"),
         )
     )
+    if configured and url.drivername in {"postgres", "postgresql"}:
+        url = url.set(drivername="postgresql+psycopg")
     if url.drivername != "postgresql+psycopg":
         raise ValueError("Expected a postgresql+psycopg database URL")
     return url
@@ -57,6 +59,11 @@ class Settings:
     mode: str = "trusted-local"
     security: HostedSecurity | None = None
     manifest_sha256: str | None = None
+    gateway_secret: str | None = field(default=None, repr=False)
+
+    @property
+    def demo(self) -> bool:
+        return self.gateway_secret is not None
 
     def __post_init__(self) -> None:
         if self.mode not in {"trusted-local", "hosted"}:
@@ -65,6 +72,17 @@ class Settings:
             raise ValueError("Hosted mode requires operator authentication and same-origin access")
         if self.mode == "hosted" and not self.database.password:
             raise ValueError("Hosted mode requires a database credential")
+        if self.demo and (
+            self.mode != "hosted"
+            or not re.fullmatch("[a-f0-9]{64}", self.gateway_secret or "")
+            or not self.artifacts
+            or not self.manifest_sha256
+            or self.timeout_s > 20
+            or self.max_active > 4
+        ):
+            raise ValueError(
+                "Cloud demo requires the hosted gateway, pinned evidence and bounded execution"
+            )
         if self.manifest_sha256 and not re.fullmatch("[a-f0-9]{64}", self.manifest_sha256):
             raise ValueError("Expected a lowercase SHA-256 manifest pin")
         if not 1 <= self.timeout_s <= 120 or not 1 <= self.max_active <= 32:
@@ -80,6 +98,7 @@ class Settings:
         mode = os.getenv("EDGEPILOT_MODE", "trusted-local")
         return cls(
             mode=mode,
+            gateway_secret=os.getenv("EDGEPILOT_GATEWAY_SECRET"),
             security=HostedSecurity(
                 os.getenv("EDGEPILOT_PUBLIC_ORIGIN", ""),
                 os.getenv("EDGEPILOT_OPERATOR_VERIFIER", ""),

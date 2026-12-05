@@ -58,9 +58,23 @@ Open <http://127.0.0.1:5173>. Set `EDGEPILOT_API_PROXY` for a different API addr
 | `GET /api/v1/artifacts/training` | Allowlisted reference and optimized training report IDs |
 | `GET /api/v1/artifacts/training/{report_id}` | Recorded reward, mean loss, epsilon, optional before/after validation samples, configuration and model identity |
 
-In hosted mode health, readiness, session status and approved artifact reads are public. Policy inventory, validation, submission, run history, and results require the operator cookie. Writes require the configured HTTPS Origin. In trusted-local mode FastAPI generates OpenAPI at `/openapi.json` on the direct API endpoint. Scenario and run POST routes accept `{"policy":"earliest-delivery","source":{"workload":"mixed","conditions":"balanced","seed":17,"task_count":32}}`. The `source` can also be a complete [research scenario v2](research-simulator.md). Use assigned tasks with the `explicit` policy. Supply unassigned tasks for baselines and DQNs. DQN requests can set `inference_seed`; model selection remains operator-controlled.
+In the loopback hosted profile, health, readiness, session status and approved artifact reads are public. Policy inventory, validation, submission, run history, and results require the operator cookie. Writes require the configured HTTPS Origin. In trusted-local mode FastAPI generates OpenAPI at `/openapi.json` on the direct API endpoint. Scenario and run POST routes accept `{"policy":"earliest-delivery","source":{"workload":"mixed","conditions":"balanced","seed":17,"task_count":32}}`. The `source` can also be a complete [research scenario v2](research-simulator.md). Use assigned tasks with the `explicit` policy. Supply unassigned tasks for baselines and DQNs. DQN requests can set `inference_seed`; model selection remains operator-controlled.
 
 Application errors use `{"error":{"code":"…","message":"…"}}`. Invalid scenarios return 422, unavailable runs or artifacts 404, unfinished or failed results and unconfigured DQN submissions 409, full queue 429, and unavailable persistence or dispatch 503. The nginx proxy can independently reject ingress over 256 KiB.
+
+## Cloud demonstration
+
+The [cloud candidate](../decisions/ADR-016-cloud-demo.md) adds `demo: true` to the session response. Browser requests go to the canonical frontend origin through its server-side gateway. The Railway deployment probe confirms startup checks. Application readiness also requires dispatcher ownership.
+
+| Demo route | Purpose |
+| --- | --- |
+| `GET /api/v1/demo/policies` | List the four baselines and two verified DQN policies. |
+| `POST /api/v1/demo/validate` | Validate a seeded generator request with 1–32 tasks and return its effective scenario. |
+| `POST /api/v1/demo/runs` | Admit a generated experiment and issue or renew the visitor cookie. |
+| `GET /api/v1/demo/runs/{id}` | Read the visitor-owned run status and effective scenario. |
+| `GET /api/v1/demo/runs/{id}/result` | Read the visitor-owned result with simulation and energy evidence. |
+
+Demo submissions use the generator shape from the operator interface. Each demo result is available in the submitting browser for 24 hours, and a response without matching visitor ownership returns 404. Demo history is accessed by run link. Operator history remains a private collection. Migration `0002_demo_ownership` adds a nullable visitor digest to runs. Existing rows stay private. See the [cloud deployment runbook](../development/cloud-deployment.md) for quota, artifact and provider settings.
 
 ## Execution and database lifecycle
 

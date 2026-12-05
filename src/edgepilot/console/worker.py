@@ -8,21 +8,24 @@ import signal
 import subprocess
 import sys
 from dataclasses import asdict
+from datetime import timedelta
 from pathlib import Path
 from threading import Event
 from time import monotonic
 
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from edgepilot.console.application import execute, runtime_source
 from edgepilot.console.config import Checkpoint, Settings
-from edgepilot.console.persistence import WORKER_LOCK, Run, Store, now
+from edgepilot.console.persistence import WORKER_LOCK, Run, Store, now, purge_demo
 
 LOGGER = logging.getLogger(__name__)
+DEMO_RESULT_BYTES = 512 * 1024
+CLOUD_RECOVERY_WAIT = timedelta(seconds=25)
 
 
-def _simulate(row: Run, settings: Settings, stop: Event) -> dict:
+def _simulate(row: Run, settings: Settings, stop: Event, deadline: float | None) -> dict:
     checkpoint = settings.reference if row.policy == "reference_dqn" else settings.optimized
     payload = json.dumps(
         {
@@ -30,6 +33,7 @@ def _simulate(row: Run, settings: Settings, stop: Event) -> dict:
             "policy": row.policy,
             "configuration": row.configuration,
             "timeout_s": settings.timeout_s,
+            "deadline": deadline,
             "source_sha256": row.provenance["simulator_source_sha256"],
             "checkpoint": asdict(checkpoint) if checkpoint else None,
         },
@@ -44,12 +48,19 @@ def _simulate(row: Run, settings: Settings, stop: Event) -> dict:
         text=True,
         encoding="utf-8",
         env={
-            key: value
-            for key, value in os.environ.items()
-            if key in {"PATH", "LANG", "LC_ALL", "EDGEPILOT_SOURCE_REVISION"}
+            **{
+                key: value
+                for key, value in os.environ.items()
+                if key in {"PATH", "LANG", "LC_ALL", "EDGEPILOT_SOURCE_REVISION"}
+            },
+            **(
+                {"OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"}
+                if settings.demo
+                else {}
+            ),
         },
     ) as process:
-        limit = monotonic() + settings.timeout_s
+        limit = deadline if deadline is not None else monotonic() + settings.timeout_s
         try:
             while not stop.is_set() and (remaining := limit - monotonic()) > 0:
                 try:
@@ -57,8 +68,12 @@ def _simulate(row: Run, settings: Settings, stop: Event) -> dict:
                 except subprocess.TimeoutExpired:
                     payload = None
                     continue
+                if process.returncode in (-signal.SIGALRM, -signal.SIGXCPU):
+                    raise TimeoutError
                 if process.returncode:
                     raise ValueError("Execution process failed")
+                if row.visitor is not None and len(result.encode("utf-8")) > DEMO_RESULT_BYTES:
+                    raise ValueError("Demo result exceeds its storage limit")
                 return json.loads(result)
             if stop.is_set():
                 raise InterruptedError
@@ -76,9 +91,9 @@ def dispatch(store: Store, settings: Settings, stop: Event, ready: Event) -> Non
                 locked = conn.scalar(
                     text("SELECT pg_try_advisory_lock(:key)"), {"key": WORKER_LOCK}
                 )
-                conn.commit()
                 if locked:
                     try:
+                        conn.commit()
                         _consume(Session(bind=conn, expire_on_commit=False), settings, stop, ready)
                     finally:
                         ready.clear()
@@ -91,6 +106,20 @@ def dispatch(store: Store, settings: Settings, stop: Event, ready: Event) -> Non
 
 def _consume(session: Session, settings: Settings, stop: Event, ready: Event) -> None:
     with session, session.begin():
+        if settings.demo:
+            # A severed database connection can release the election lock while the
+            # old process is still finishing its bounded child execution.
+            latest = session.scalar(
+                select(Run.started_at)
+                .where(Run.status == "running")
+                .order_by(Run.started_at.desc().nulls_last())
+                .limit(1)
+            )
+            if latest is not None:
+                database_now = session.scalar(select(func.clock_timestamp()))
+                remaining = latest + CLOUD_RECOVERY_WAIT - database_now
+                if stop.wait(max(0, remaining.total_seconds())):
+                    return
         session.execute(
             update(Run)
             .where(Run.status == "running")
@@ -101,9 +130,14 @@ def _consume(session: Session, settings: Settings, stop: Event, ready: Event) ->
             )
         )
     ready.set()
+    next_cleanup = 0.0
     with session:
         while not stop.is_set():
+            claim_started = monotonic()
             with session.begin():
+                if settings.demo and monotonic() >= next_cleanup:
+                    purge_demo(session)
+                    next_cleanup = monotonic() + 60
                 row = session.scalar(
                     select(Run)
                     .where(Run.status == "queued")
@@ -112,13 +146,20 @@ def _consume(session: Session, settings: Settings, stop: Event, ready: Event) ->
                 )
                 if row:
                     row.status = "running"
-                    row.started_at = now()
+                    row.started_at = (
+                        session.scalar(select(func.clock_timestamp())) if settings.demo else now()
+                    )
             if row is None:
                 stop.wait(0.15)
                 continue
             started = monotonic()
             try:
-                result = _simulate(row, settings, stop)
+                if settings.demo and monotonic() - claim_started > 2:
+                    raise TimeoutError
+                # Parent and child share the host's monotonic clock. A delayed
+                # child still expires on the original claim's deadline.
+                deadline = claim_started + settings.timeout_s if settings.demo else None
+                result = _simulate(row, settings, stop, deadline)
             except TimeoutError:
                 error = {"code": "timeout", "message": "Simulation exceeded its wall-clock budget."}
             except InterruptedError:
@@ -145,7 +186,14 @@ def _consume(session: Session, settings: Settings, stop: Event, ready: Event) ->
 def main() -> None:
     payload = json.load(sys.stdin)
     # Bound an orphan too if the API process is killed during a run.
-    signal.alarm(payload["timeout_s"] + 1)
+    deadline = payload["deadline"]
+    if deadline is None:
+        signal.alarm(payload["timeout_s"] + 1)
+    else:
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        signal.setitimer(signal.ITIMER_REAL, remaining)
     resource.setrlimit(resource.RLIMIT_CPU, (payload["timeout_s"] + 1,) * 2)
     config = payload["checkpoint"]
     trusted = Checkpoint(Path(config["path"]), config["sha256"]) if config else None

@@ -95,6 +95,22 @@ class RunRequest(Input):
     inference_seed: Seed = 0
 
 
+class DemoGenerator(Generator):
+    task_count: Annotated[int, Field(strict=True, ge=1, le=32)]
+
+
+class DemoRequest(RunRequest):
+    policy: Literal[
+        "local-only",
+        "edge-only",
+        "cloud-only",
+        "earliest-delivery",
+        "reference_dqn",
+        "optimized_dqn",
+    ]
+    source: DemoGenerator
+
+
 class EffectiveScenario(BaseModel):
     scenario: Scenario
     generator: Generator | None

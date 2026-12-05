@@ -34,8 +34,8 @@ function Mark() {
   </svg>
 }
 
-export function Shell({ view, connection, operator, sessionControl, children }: {
-  view: string; connection: 'checking' | 'ready' | 'unavailable'; operator: boolean; sessionControl?: ReactNode; children: ReactNode
+export function Shell({ view, connection, canRun, demo, sessionControl, children }: {
+  view: string; connection: 'checking' | 'ready' | 'unavailable'; canRun: boolean; demo: boolean; sessionControl?: ReactNode; children: ReactNode
 }) {
   const group = sections.find(item => item.pages.some(page => page.id === view)) ?? sections[0]
   const page = group.pages.find(item => item.id === view) ?? sections[0].pages[0]
@@ -51,7 +51,7 @@ export function Shell({ view, connection, operator, sessionControl, children }: 
         <div className="masthead-context"><span>Research console</span><span>Simulation environment</span></div>
         <div className="top-actions"><span className={`connection ${connection}`} role="status"><i />{connection === 'ready' ? 'API ready' : connection === 'checking' ? 'Checking API' : 'API unavailable'}</span>
           <a className="repository-link" href="https://github.com/yathish-ragav/edgepilot">Repository <ArrowUpRight size={14} aria-hidden="true" /></a>
-          {sessionControl}{operator && <a className="button primary" href="#simulator"><Plus size={16} aria-hidden="true" />New simulation</a>}</div>
+          {sessionControl}{canRun && <a className="button primary" href="#simulator"><Plus size={16} aria-hidden="true" />{demo ? 'Run Simulation' : 'New simulation'}</a>}</div>
       </div>
     </header>
     <div className="navigation-band">

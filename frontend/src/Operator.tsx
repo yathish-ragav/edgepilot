@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { ApiError, post } from './api'
 import { Notice } from './components'
 
-export type Session = { mode: 'trusted-local' | 'hosted'; operator: boolean }
+export type Session = { mode: 'trusted-local' | 'hosted'; operator: boolean; demo?: boolean }
 
 export function Operator({ session, onSession }: { session: Session; onSession: (next: Session) => void }) {
   const [error, setError] = useState('')
@@ -20,7 +20,7 @@ export function Operator({ session, onSession }: { session: Session; onSession: 
         session.operator ? {} : { password }))
     } catch (failure) {
       if (session.operator && failure instanceof ApiError && failure.status === 401) {
-        onSession({ mode: 'hosted', operator: false })
+        onSession({ ...session, operator: false })
       } else {
         setError(failure instanceof Error ? failure.message : 'Operator session could not be updated.')
       }
