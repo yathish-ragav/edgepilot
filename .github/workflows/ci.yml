@@ -50,3 +50,57 @@ jobs:
           name: edgepilot-coverage
           path: coverage.xml
           if-no-files-found: error
+
+  application:
+    name: Console and PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: edgepilot
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: edgepilot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U edgepilot -d edgepilot"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      EDGEPILOT_DATABASE_URL: postgresql+psycopg://edgepilot:ci-only@127.0.0.1:5432/edgepilot
+      EDGEPILOT_TEST_DATABASE_URL: postgresql+psycopg://edgepilot:ci-only@127.0.0.1:5432/edgepilot
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: latest-known
+          python-version: '3.11'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: uv sync --locked --all-groups
+      - run: uv run --no-sync alembic upgrade head
+      - run: uv run --no-sync alembic check
+      - run: uv run --no-sync pytest tests/console
+      - run: npm ci
+        working-directory: frontend
+      - run: |
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+          npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Browser smoke test against the production build
+        run: |
+          uv run --no-sync uvicorn edgepilot.console.api:create_app --factory --port 8000 &
+          npm --prefix frontend run preview -- --host 127.0.0.1 --port 5173 &
+          curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:5173/api/v1/readiness
+          npm --prefix frontend run e2e

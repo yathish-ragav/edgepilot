@@ -1,0 +1,62 @@
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: deploy/api.Dockerfile
+  image: edgepilot-console-api:local
+  environment: &database
+    POSTGRES_HOST: db
+    POSTGRES_DB: ${POSTGRES_DB:-edgepilot}
+    POSTGRES_USER: ${POSTGRES_USER:-edgepilot}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      <<: *database
+    volumes:
+      - console-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    <<: *backend
+    environment:
+      <<: *database
+      EDGEPILOT_TIMEOUT_S: ${EDGEPILOT_TIMEOUT_S:-30}
+      EDGEPILOT_MAX_ACTIVE: ${EDGEPILOT_MAX_ACTIVE:-8}
+      EDGEPILOT_ARTIFACT_DIR: /research/ep-015
+      EDGEPILOT_SOURCE_REVISION: ${EDGEPILOT_SOURCE_REVISION:-}
+      EDGEPILOT_REFERENCE_CHECKPOINT: ${EDGEPILOT_REFERENCE_CHECKPOINT:-}
+      EDGEPILOT_REFERENCE_SHA256: ${EDGEPILOT_REFERENCE_SHA256:-}
+      EDGEPILOT_OPTIMIZED_CHECKPOINT: ${EDGEPILOT_OPTIMIZED_CHECKPOINT:-}
+      EDGEPILOT_OPTIMIZED_SHA256: ${EDGEPILOT_OPTIMIZED_SHA256:-}
+      EDGEPILOT_CORS_ORIGINS: ${EDGEPILOT_CORS_ORIGINS:-}
+    volumes:
+      - ${EDGEPILOT_HOST_ARTIFACT_DIR:-./results}:/research:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/api/v1/readiness', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    ports:
+      - "127.0.0.1:${EDGEPILOT_CONSOLE_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  console-db:

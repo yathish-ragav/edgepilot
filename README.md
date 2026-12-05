@@ -225,9 +225,25 @@ The reference run used 4,096 arrival decisions. On 512 held-out tasks per policy
 
 EP-015 adds a two-phase validation and held-out study, with analytical mobile and remote energy calculated from actual execution intervals using synthetic power assumptions. On the five new paired seed blocks, the selected DQN completed 89.51% with 23.75% deadline misses, compared with 86.93% and 26.61% for the reference configuration. Earliest-delivery led with 98.83% completion and 14.61% misses. [Protocol, results, and reproduction commands](docs/development/ep-015-research-results.md)
 
+## EdgePilot Console
+
+EP-016 adds a local, dark-first research workspace for seeded and custom v2 scenarios. Use it to inspect simulated topology, task stage snapshots, modeled energy, and experiment history. Point the API at trusted EP-015 exports for held-out policy comparisons and offline training analytics. DQN inference requires an explicitly configured checkpoint and SHA-256 for the selected model.
+
+From the repository root on Linux x86-64 with Docker and Compose:
+
+```sh
+if [ ! -f .env ]; then
+  cp .env.example .env
+  sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
+fi
+docker compose up --build --wait
+```
+
+Open <http://127.0.0.1:8080>. In **Simulation Lab**, choose **Custom JSON** and run the included local, edge, and cloud example. PostgreSQL retains the experiment across API restarts. [Native startup, API, limits, and EP-015 artifact setup](docs/interfaces/console.md)
+
 ### Edge-cloud and learning architecture
 
-The deterministic baseline and DQN paths share the simulator. Dashed arrows show planned application work. The RL contracts are Accepted within the reviewed EP-014 scope.
+The deterministic baseline and DQN paths share the simulator. The console calls the research execution APIs and stores per-run evidence in PostgreSQL. The RL contracts are Accepted within the reviewed EP-014 scope.
 
 ```mermaid
 flowchart TD
@@ -236,9 +252,10 @@ flowchart TD
     Safety --> Execution["Shared simulator execution"]
     Execution --> Network["Static network and edge/cloud compute"]
     Execution --> Evaluation["Paired evaluation and JSON exports"]
-    Evaluation -.-> Store["Experiment persistence"]
-    Store -.-> API["Application API"]
-    API -.-> Frontend["Frontend and deployment"]
+    Frontend["React research console"] --> API["FastAPI console API"]
+    API --> Execution
+    API --> Store["PostgreSQL experiment persistence"]
+    API --> Artifacts["Read-only EP-015 exports"]
 ```
 
 ### Development roadmap
@@ -249,8 +266,9 @@ flowchart TD
 | Networked execution | Delivered through EP-012, including directional links and the integrated local, edge, and cloud pipeline. |
 | Baseline evaluation | Delivered through EP-013 in PR #10 at `98762fb`. |
 | RL environment and DQN | Delivered through EP-014 in PR #11 at `a442b61`. |
-| Energy accounting and final evaluation | EP-015 independently approved with zero findings and owner-accepted, pending merge. Independent review confirmed 361 passing tests, 95.02% statement coverage, and replay of all 400 final runs. |
-| Application interfaces, frontend, and deployment | Pending persistence, API, frontend, and deployment work. |
+| Energy accounting and final evaluation | EP-015 delivered in PR #12 at `c433e59`. Independent review reported zero findings and confirmed 361 passing tests, 95.02% statement coverage, and replay of all 400 final runs. |
+| Research console and local deployment | EP-016 is an owner-approved delivery candidate pending merge. Its versioned API, PostgreSQL persistence, React frontend, and Compose deployment support trusted-local use. |
+| Public deployment and release | EP-017 covers access control, isolation, artifact integrity, retention, resource-abuse protections, and release preparation. |
 
 ## Architecture decisions and documentation
 
@@ -268,6 +286,8 @@ flowchart TD
 | [ADR-010 · Arrival-stepped environment and reward](docs/decisions/ADR-010-rl-environment-reward.md) | Accepted within the reviewed EP-014 scope. |
 | [ADR-011 · CPU DQN training and evaluation](docs/decisions/ADR-011-dqn-training-evaluation.md) | Accepted within the reviewed EP-014 scope. |
 | [ADR-012 · Analytical energy accounting](docs/decisions/ADR-012-analytical-energy-accounting.md) | Accepted within the reviewed EP-015 scope of synthetic active-stage energy accounting. |
+| [ADR-013 · Console modular monolith](docs/decisions/ADR-013-console-modular-monolith.md) | Accepted within the verified EP-016 trusted-local, single-API, single-operator scope. |
+| [ADR-014 · Console PostgreSQL persistence](docs/decisions/ADR-014-console-postgresql.md) | Accepted within the verified EP-016 trusted-local, single-API, single-operator scope. |
 
 The [system overview](docs/architecture/system-overview.md) and [simulator component design](docs/architecture/simulator-component-design.md) describe the proposed broader architecture. The [local simulator reference](docs/interfaces/local-simulator.md) covers v1. The [research simulator reference](docs/interfaces/research-simulator.md) covers v2 and paired experiments.
 

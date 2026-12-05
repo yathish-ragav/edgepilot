@@ -1,0 +1,27 @@
+:root {
+  color-scheme: dark;
+  font-family: 'Inter Variable', Inter, 'Segoe UI', system-ui, sans-serif;
+  font-size: 14px;
+  font-synthesis: none;
+  font-variant-numeric: tabular-nums;
+  --canvas: #090909;
+  --surface: #111111;
+  --sidebar: #090909;
+  --raised: #1a1a1a;
+  --border: #2d2d2d;
+  --border-quiet: #222222;
+  --text: #f1f0ed;
+  --secondary: #ceccc7;
+  --muted: #a8a6a0;
+  --accent: #c9b89b;
+  --local: #c1beb5;
+  --edge: #9eb69c;
+  --cloud: #c9b89b;
+  --success: #9eb69c;
+  --warning: #c5a26f;
+  --danger: #d69b94;
+  --radius: 4px;
+  --unit: 4px;
+  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --editorial: 'Inter Variable', Inter, system-ui, sans-serif;
+}

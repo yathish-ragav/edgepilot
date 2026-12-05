@@ -24,10 +24,12 @@ The project aims to build a reproducible edge-cloud simulator and compare learne
 | EP-012 | Delivered | Shared local, edge and cloud execution, immutable stage snapshots, diagnostic feasibility estimates, and fault-injection regression tests. PR #9 merged at `1fbdf0f`. |
 | EP-013 | Delivered | Research scenario and result JSON v2, strict metrics, seeded workloads, baseline policies, action validation, and paired experiments with provenance. PR #10 merged at `98762fb`. |
 | EP-014 | Delivered | Arrival-stepped Gymnasium environment, masked CPU DQN, and a paired held-out experiment. PR #11 merged at `a442b61`. |
-| EP-015 | Independently approved and owner-accepted, pending merge | Analytical energy accounting and a 400-run, validation-selected DQN comparison across workload and learner seeds. |
-| Later milestones | Proposed | Advanced networking, application interfaces, and deployment. |
+| EP-015 | Delivered | Analytical energy accounting and a 400-run, validation-selected DQN comparison across workload and learner seeds. PR #12 merged at `c433e59`. |
+| EP-016 | Owner-approved delivery candidate, pending merge | Versioned API, durable execution history, reconstructed replay, research archive, architecture workspace, and local React research console. |
+| EP-017 | Planned | Access control, isolation, artifact integrity, retention, and resource-abuse protections before public deployment, plus release documentation and the first stable v1.0.0 release. |
+| Later milestones | Proposed | Dynamic networking, live telemetry, and physical orchestration. |
 
-The delivered checkpoint is EP-014 at `a442b61`, estimated at **75/100**. Projected progress after the EP-015 merge is **85/100**.
+The delivered checkpoint is EP-015 at `c433e59`, estimated at **85/100**. EP-016 targets **93/100** after merge.
 
 ## Architecture register
 
@@ -44,6 +46,7 @@ The delivered checkpoint is EP-014 at `a442b61`, estimated at **75/100**. Projec
 | Baselines and safety | Selects actions at arrival using read-only state. Shared validation checks action structure, route and intrinsic timing. FIFO and the CPU manager handle contention. |
 | RL environment and DQN | Pauses at arrivals, encodes visible state and hard-valid actions, and accounts for terminal rewards through the shared simulator. The CPU learner and comparison CLI export seeded experiment evidence and model provenance. |
 | Local simulator application | Loads validated, ordered scenario inputs, creates one fresh pipeline per run, aggregates timing and outcome metrics from immutable snapshots, and exposes a CLI with optional deterministic JSON export. See the [local simulator formats](../interfaces/local-simulator.md). |
+| Research console | Submits bounded v2 experiments to the existing research execution APIs, persists lifecycle and results in PostgreSQL, and displays task, policy, energy, and offline training evidence. [Console interface and startup](../interfaces/console.md) |
 
 | Decision | Status |
 | --- | --- |
@@ -59,6 +62,8 @@ The delivered checkpoint is EP-014 at `a442b61`, estimated at **75/100**. Projec
 | [ADR-010](../decisions/ADR-010-rl-environment-reward.md) | Accepted within the reviewed EP-014 scope. |
 | [ADR-011](../decisions/ADR-011-dqn-training-evaluation.md) | Accepted within the reviewed EP-014 scope. |
 | [ADR-012](../decisions/ADR-012-analytical-energy-accounting.md) | Accepted within the reviewed EP-015 scope of synthetic active-stage energy accounting. |
+| [ADR-013](../decisions/ADR-013-console-modular-monolith.md) | Accepted within the verified EP-016 trusted-local, single-API, single-operator scope. |
+| [ADR-014](../decisions/ADR-014-console-postgresql.md) | Accepted within the verified EP-016 trusted-local, single-API, single-operator scope. |
 
 ## Validation and review
 
@@ -115,6 +120,31 @@ The delivered checkpoint is EP-014 at `a442b61`, estimated at **75/100**. Projec
 
 - Independent Copilot review returned **APPROVE**, with zero blocking and zero non-blocking findings. It confirmed all **361 tests**, including the original 345, and **2,443/2,571 (95.02%)** statement coverage. It verified all 21 checkpoint hashes, the protocol and selection digests, the training, validation, and final split, and the v1 reference hash. All 400 final runs replayed with identical non-timing fields. The reviewer independently recalculated the reported metrics and variability, including energy across 12,800 task snapshots.
 
+### EP-016 local validation
+
+- Python 3.11.15 passed **369 tests**, including all 361 checkpoint tests, with **3,038/3,221 (94.32%)** statement coverage. The v1 CLI export retained SHA-256 `ae7b58d9f518317a25d31815f655ec16802d4ef5e3323058ff23b679ab270f5c`.
+- PostgreSQL 14 passed Alembic upgrade and schema drift checks. Console tests covered durable results across restart, interrupted and queued run recovery, capacity, timeout, unavailable models, failed execution, both trusted EP-015 DQN identities and actual artifact reads.
+- The locked frontend passed lint, TypeScript, Node tests, npm audit, and production build. Chrome browser tests exercised explicit local, edge and cloud execution and reopening stored results. The EP-015 comparison, training and energy charts rendered from the real ignored outputs.
+- Docker Compose built and started the console with PostgreSQL 16.15. Alembic reported no schema drift. Both Chrome smoke tests passed through the nginx proxy, and a stored result was byte-identical after restarting the API container. The build used the current application and deployment files with the checkpoint README as build metadata to reuse the dependency layers. A separate 390-pixel Chrome check passed for the dashboard and scenario form.
+- Ruff, lockfile and Git whitespace checks passed. GitHub CI, independent review and owner approval remain pending.
+
+### EP-016B product experience refinement
+
+EP-016B redesigns the console within EP-016. It introduces a shared graphite and Inter design system, dataset-aware overview, Simulation Lab, interactive infrastructure, task inspection, policy metrics and variability, learner analytics, modeled energy analysis, and filtered history with result export. The training report projection exposes recorded before/after validation samples. The simulator, learning engine, energy accounting, checkpoint identities and persistence contracts remain under their existing contracts. ADR-013 and ADR-014 were Proposed at this checkpoint.
+
+- All **369 Python tests** passed against the isolated PostgreSQL test database, with **3,045/3,228 statements covered (94.33%)**. The legacy CLI SHA-256 remained `ae7b58d9f518317a25d31815f655ec16802d4ef5e3323058ff23b679ab270f5c`.
+- Ruff, locked dependencies, frontend lint, TypeScript, four frontend tests, npm audit, production build and Git whitespace checks passed.
+- Compose built directly from the candidate checkout with PostgreSQL 16.15 and Alembic reported no schema drift. All five Chrome tests passed, including persisted submission, JSON export, genuine EP-015 findings, and nine rendered views at 1440, 1920 and 390 pixels. A completed result remained byte-identical across the API restart. Screenshots were saved in the ignored `artifacts/ep-016b/final/` directory. GitHub CI and independent and owner reviews are pending.
+
+### EP-016C product craftsmanship
+
+EP-016C refines the existing console for independent review. The overview opens on genuine EP-015 evidence when available, compares optimized and reference DQN rates in percentage points, and retains persisted-run inspection. The lab distinguishes draft and validated inputs from stored results. Infrastructure and task views use recorded destinations, CPU metrics, assignment events and virtual timestamps. Policy whiskers represent sample standard deviations. Training shows raw values and a 20-episode trailing mean, and energy compares recorded study aggregates for completion and modeled joules. The history preview reads existing run detail and result endpoints.
+
+The pass uses the existing frontend dependencies and API contracts. Research source, frozen artifacts, trusted checkpoints, and the database schema were preserved. ADR-013 and ADR-014 were Proposed at this checkpoint.
+
+- Python regression passed all **369 tests** with **3,045/3,228 statements covered (94.33%)**. The legacy CLI export retained its reference SHA-256. Ruff, locked dependency validation, frontend lint, typecheck, seven unit tests, production build, npm audit and Git whitespace checks passed.
+- The final Compose build passed five Chrome interaction and capture tests with genuine EP-015 artifacts. A separate Compose instance using the same images and an empty artifact mount passed the missing-artifact check. All nine pages were inspected at 1440, 1920 and 390 pixels with keyboard checks and no document overflow. The 27 screenshots are under the ignored `artifacts/ep-016c/` directory.
+
 ## Outstanding technical debt
 
 | ID | Follow-up | Status |
@@ -135,3 +165,22 @@ The delivered checkpoint is EP-014 at `a442b61`, estimated at **75/100**. Projec
 - The accepted RL observation is partially observable. Richer queue features, an action-conditioned wait feature, and validation outside the training scenario families remain open.
 - Analytical energy uses synthetic active-stage power assumptions under ADR-012. Hardware calibration and shared-link or idle-energy attribution remain open.
 - Synthetic CPU rates are model assumptions. The reported DQN results describe the seeded synthetic benchmark. Hardware performance and broader generalization require separate evidence.
+
+### EP-016 consolidated presentation candidate
+
+The consolidated black workspace includes the research overview and policy scorecard, Simulation Lab, Infrastructure Explorer, Task Explorer, recorded replay, Experiment History, Policy Benchmarks, Training Analytics, Energy Analysis, Architecture with all 14 ADRs, and Research & About. The historical archive reports published EP-013, EP-014 and EP-015 studies separately from persisted simulations. Synthetic workloads and infrastructure limit generalization, energy is analytical active-stage accounting, and replay reconstructs task-stage boundaries from stored snapshots.
+
+GitHub Copilot returned **APPROVE WITH MINOR COMMENTS** and found no blocking implementation defects. It confirmed frontend integration, selected-run continuity, replay reconstruction, DQN dimensions and action ordering, architectural contracts, historical values, and genuine EP-015 results. Its three core browser checks, one missing-artifact check, and legacy CLI hash check passed. The independent review did not include the final Compose rebuild or the complete responsive suite.
+
+Copilot found that the API lacks authentication and authorization. Reachable clients can submit runs and read stored experiments. EP-016 is a trusted-local, single-operator workspace. Runtime inspection confirmed that the web proxy alone publishes a port, bound to `127.0.0.1`, and that the API and PostgreSQL have no host port bindings. Default CORS granted no access to the test origin. Public deployment remains blocked under EP-017 pending access control, isolation, artifact integrity, retention, and resource-abuse protections.
+
+ADR-009 now records ADR-004 as Accepted within the EP-014 scope. The owner accepted ADR-013 and ADR-014 within the verified trusted-local, single-API, single-operator scope. The subprocess provides a time-bounded process boundary without a security isolation guarantee. The persistence contract covers committed results, queued recovery, and interrupted claims with one API service per database. Multi-API deployment, public security, backups, and retention are outside the verified scope.
+
+#### Final local verification
+
+- `uv lock --check` resolved 44 locked packages and `uv sync --locked --all-groups --check` required no changes. Ruff lint passed and the format check accepted all 96 files.
+- Python 3.11.15 passed **369 tests**, including all four integration tests against an isolated PostgreSQL 14.24 database with genuine EP-015 reports and both trusted checkpoints. Statement coverage was **3,045/3,228 (94.33%)**. The Starlette TestClient emitted one deprecation warning. The v1 CLI export retained SHA-256 `ae7b58d9f518317a25d31815f655ec16802d4ef5e3323058ff23b679ab270f5c`.
+- With Node 22.23.2, `npm ci`, lint, TypeScript, **10 frontend unit tests**, the production build, and `npm audit` passed. npm reported zero vulnerabilities and flagged the locked ESLint version as deprecated. Vite warned about the size of the Plotly chunk.
+- The exact application source built and started in the isolated `edgepilot-ep016-final` Compose project at <http://127.0.0.1:18086>. PostgreSQL 16.15 and the API were healthy. On both PostgreSQL versions, Alembic reached `0001_console_runs` and reported no new upgrade operations. A completed JSON result was byte-identical after restarting the Compose API.
+- All **7 Playwright tests** passed across the two isolated Compose projects. The primary stack passed three interaction tests and three responsive inspections covering all 11 views at 1440, 1920 and 390 pixels. The empty-artifact stack passed the missing-data test. Additional browser checks passed for replay playback, pause, stepping, keyboard seeking, filters, and run-specific task navigation, plus all 14 ADR entries and all six published rates. The browser showed optimized DQN at **89.51% / 23.75%**, reference DQN at **86.93% / 26.61%**, and earliest delivery at **98.83% / 14.61%** for completion and deadline misses, respectively.
+- Git whitespace checks passed for tracked, staged, and 54 untracked files. The 33 screenshots and coverage XML are saved under ignored `artifacts/ep-016-final/`. GitHub CI and merge remain pending.
