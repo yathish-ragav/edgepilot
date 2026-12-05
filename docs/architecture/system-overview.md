@@ -114,9 +114,9 @@ Responsibilities:
 
 ### 3.8 Interfaces and Visualization
 
-The owner-approved EP-016 delivery candidate adds a FastAPI adapter and a React research console for recorded task execution, resource utilization, and evaluation metrics. [ADR-013](../decisions/ADR-013-console-modular-monolith.md) and [ADR-014](../decisions/ADR-014-console-postgresql.md) are Accepted within the verified trusted-local, single-API, single-operator scope.
+EP-016 delivered a FastAPI adapter and a React research console for recorded task execution, resource utilization, and evaluation metrics. [ADR-013](../decisions/ADR-013-console-modular-monolith.md) and [ADR-014](../decisions/ADR-014-console-postgresql.md) are Accepted within the verified trusted-local, single-API, single-operator scope.
 
-Compose publishes the web proxy on loopback. The simulation worker has a time-bounded process boundary without a security isolation guarantee. PostgreSQL retains committed results and queued jobs across API restarts, and the dispatcher marks orphaned running jobs interrupted. Multi-API deployment, public security, backups, and retention are outside the verified scope.
+Compose publishes the web proxy on loopback. The simulation worker has a time-bounded process boundary without a security isolation guarantee. PostgreSQL retains committed results and queued jobs across API restarts, and the dispatcher marks orphaned running jobs interrupted. EP-017 implements an HTTPS loopback staging profile with a revocable single-operator session and verified research artifacts. The owner accepted [ADR-015](../decisions/ADR-015-hosted-security.md) within that scope. Internet-facing ingress and host-specific operations require separate approval.
 
 ## 4. Main Decision Cycle
 
@@ -164,17 +164,19 @@ No performance improvement will be claimed without experimental evidence.
 
 The deterministic Edge-Cloud Simulator Foundation starts with local device instances, CPU accounting, virtual time, FIFO dispatch, local execution and reproducible outcome records. A queued task expires at its deadline. A running task keeps its grant and can finish late. An admitted local task can start strictly before its deadline when predicted to finish late. Completion exactly at the deadline meets it.
 
-Later slices add edge and cloud transfers, energy accounting, and the RL adapter. The EP-016 candidate layers the console and persistence over the validated simulator foundation.
+Delivered milestones add edge and cloud transfers, energy accounting, the RL adapter, and the EP-016 console and persistence layer. EP-017 is the owner-accepted source delivery candidate.
 
-## 8. Open Architecture Decisions
+## 8. Architecture decision status
 
-ADR-001 establishes discrete-event virtual time, fixed tiers, and non-preemptive compute. The project owner approved the local contracts on 2026-12-03. ADR-002 and ADR-003 are Accepted, and ADR-005 records approval of its local subset. Later milestones still need decisions on:
+| Decision records | Status and scope |
+| --- | --- |
+| ADR-001, ADR-002, ADR-003 | Accepted for deterministic virtual time, CPU reservations, and FIFO scheduling. |
+| ADR-004, ADR-010, ADR-011 | Accepted within the reviewed EP-014 RL implementation scope. |
+| ADR-005 | Proposed overall, with deterministic local and remote subsets approved. |
+| ADR-006 | Accepted for the standalone network model. |
+| ADR-007, ADR-008, ADR-009 | Proposed for owner review. |
+| ADR-012 | Accepted for EP-015 synthetic active-stage energy accounting. |
+| ADR-013, ADR-014 | Accepted for the EP-016 trusted-local, single-API, single-operator console. |
+| ADR-015 | Accepted for EP-017 single-operator hosted security and loopback staging. |
 
-- Task arrival and workload distributions for stochastic experiments.
-- Remote transfer behavior, contention, and retransmission.
-- Observation representation and normalization.
-- Reward function and reward-weight selection.
-- Safety fallback behavior.
-- Training and evaluation scenario separation.
-
-Accept each deferred decision before implementing the milestone that depends on it.
+See the [architecture register](../development/project-status.md#architecture-register) for links to all fifteen decision records.

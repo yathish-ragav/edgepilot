@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import resource
 import signal
 import subprocess
 import sys
@@ -45,7 +46,7 @@ def _simulate(row: Run, settings: Settings, stop: Event) -> dict:
         env={
             key: value
             for key, value in os.environ.items()
-            if key not in {"EDGEPILOT_DATABASE_URL", "POSTGRES_PASSWORD", "PGPASSWORD"}
+            if key in {"PATH", "LANG", "LC_ALL", "EDGEPILOT_SOURCE_REVISION"}
         },
     ) as process:
         limit = monotonic() + settings.timeout_s
@@ -84,7 +85,7 @@ def dispatch(store: Store, settings: Settings, stop: Event, ready: Event) -> Non
                         # Closing the physical connection releases the session advisory lock.
                         conn.invalidate()
         except Exception:
-            LOGGER.exception("Console dispatcher lost its database session")
+            LOGGER.warning("Console dispatcher lost its database session")
         stop.wait(0.5)
 
 
@@ -145,6 +146,7 @@ def main() -> None:
     payload = json.load(sys.stdin)
     # Bound an orphan too if the API process is killed during a run.
     signal.alarm(payload["timeout_s"] + 1)
+    resource.setrlimit(resource.RLIMIT_CPU, (payload["timeout_s"] + 1,) * 2)
     config = payload["checkpoint"]
     trusted = Checkpoint(Path(config["path"]), config["sha256"]) if config else None
     source = runtime_source()

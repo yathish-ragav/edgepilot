@@ -1,6 +1,6 @@
 # EdgePilot Console
 
-The console is a local research workstation for v2 scenarios. Its routes retain run history, metrics, snapshots, effective network and CPU topology, policy details, and provenance in PostgreSQL. All task stage times are in virtual seconds. The run lifecycle timestamps and duration describe wall time. The optional EP-015 reports are frozen offline evidence.
+The console is a research workspace for v2 scenarios. Its routes retain run history, metrics, snapshots, effective network and CPU topology, policy details, and provenance in PostgreSQL. All task stage times are in virtual seconds. The run lifecycle timestamps and duration describe wall time. The optional EP-015 reports are frozen offline evidence.
 
 ## Start with Docker Compose
 
@@ -18,7 +18,7 @@ Open <http://127.0.0.1:8080>. Choose **Simulation Lab → Custom JSON** and subm
 
 The database health check gates Alembic. The API starts after migration, and the web proxy starts when the database revision and dispatcher are ready. Compose publishes the web proxy on IPv4 loopback only. The API and PostgreSQL have no published host ports. The browser uses the same-origin proxy, and direct API CORS is disabled by default.
 
-Independent review found that the API has no authentication or authorization. Anyone who can reach it can submit runs and read stored experiments. EP-016 supports trusted-local, single-operator use. Public deployment remains blocked under EP-017 pending access control, isolation, artifact integrity, retention, and resource-abuse protections. Operator database credentials are configured through the environment or an ignored `.env`.
+Trusted-local mode assumes the operator trusts the local machine and users. Hosted mode enables server-side operator authorization, same-origin writes, and pinned research artifacts. Keep both candidate profiles loopback-only. See the [deployment runbook](../development/deployment.md) and [security guide](../../SECURITY.md).
 
 ## Run with native processes
 
@@ -45,6 +45,9 @@ Open <http://127.0.0.1:5173>. Set `EDGEPILOT_API_PROXY` for a different API addr
 | --- | --- |
 | `GET /api/v1/health` | API liveness |
 | `GET /api/v1/readiness` | Migrated database and dispatcher readiness |
+| `GET /api/v1/session` | Deployment mode and current operator access |
+| `POST /api/v1/session/login` | Hosted operator password exchange for a secure session cookie |
+| `POST /api/v1/session/logout` | Revoke and clear the hosted operator cookie |
 | `GET /api/v1/policies` | Explicit, four baseline and two DQN policy identities, config and availability |
 | `POST /api/v1/scenarios/validate` | Validate a bounded submission and return the effective v2 scenario and optional generator parameters |
 | `POST /api/v1/runs` | Persist a queued experiment, returning HTTP 202 and its UUID |
@@ -55,7 +58,7 @@ Open <http://127.0.0.1:5173>. Set `EDGEPILOT_API_PROXY` for a different API addr
 | `GET /api/v1/artifacts/training` | Allowlisted reference and optimized training report IDs |
 | `GET /api/v1/artifacts/training/{report_id}` | Recorded reward, mean loss, epsilon, optional before/after validation samples, configuration and model identity |
 
-FastAPI generates OpenAPI at `/openapi.json` on the direct API endpoint. Both POST routes accept `{"policy":"earliest-delivery","source":{"workload":"mixed","conditions":"balanced","seed":17,"task_count":32}}`. The `source` can also be a complete [research scenario v2](research-simulator.md). Use assigned tasks with the `explicit` policy. Supply unassigned tasks for baselines and DQNs. DQN requests can set `inference_seed`; model selection remains operator-controlled.
+In hosted mode health, readiness, session status and approved artifact reads are public. Policy inventory, validation, submission, run history, and results require the operator cookie. Writes require the configured HTTPS Origin. In trusted-local mode FastAPI generates OpenAPI at `/openapi.json` on the direct API endpoint. Scenario and run POST routes accept `{"policy":"earliest-delivery","source":{"workload":"mixed","conditions":"balanced","seed":17,"task_count":32}}`. The `source` can also be a complete [research scenario v2](research-simulator.md). Use assigned tasks with the `explicit` policy. Supply unassigned tasks for baselines and DQNs. DQN requests can set `inference_seed`; model selection remains operator-controlled.
 
 Application errors use `{"error":{"code":"…","message":"…"}}`. Invalid scenarios return 422, unavailable runs or artifacts 404, unfinished or failed results and unconfigured DQN submissions 409, full queue 429, and unavailable persistence or dispatch 503. The nginx proxy can independently reject ingress over 256 KiB.
 

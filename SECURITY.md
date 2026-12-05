@@ -1,0 +1,11 @@
+# EdgePilot security
+
+Trusted-local Compose binds the web proxy to loopback, accepts localhost or 127.0.0.1, and assumes the operator trusts other local processes and users. Keep native development servers loopback-bound. The hosted candidate also remains loopback-bound under the owner-accepted staging scope. Internet-facing deployment requires separate approval.
+
+Hosted public access includes the application, health and readiness, approved EP-015 research projections, and a bundled fixed demonstration result. The single operator may validate scenarios, run simulations, and read the entire private experiment history. Starlette enforces the access boundary before request parsing. An exact configured HTTPS Origin is required for API writes. nginx applies request, login, submission and connection limits. The dispatcher, database admission limit, and container resource ceilings bound the effects of accepted workloads.
+
+The password verifier is salted scrypt. Store the generated password in a password manager and inject only its verifier into the API environment. The opaque cookie is Secure, HttpOnly and SameSite=Strict, expires after eight hours, and is revoked on logout, replacement, or API restart. Rotate the verifier and recreate the API after a suspected credential leak. Backups contain private experiment data and need restricted, encrypted storage. Avoid sending deployment environment output, cookies, certificate keys or backups with a report.
+
+The supported hosted candidate uses one API process per database and a single operator trust domain. A shared NAT can share throttling, and repeated login requests can affect operator availability. Assume trusted host administration, Docker, dependencies, certificate handling, and approved release provenance. The execution subprocess shares the API container's security context. CSP allows inline styles for plotting. Plan ongoing dependency review and storage monitoring. See the [deployment runbook](docs/development/deployment.md) and [Accepted ADR-015](docs/decisions/ADR-015-hosted-security.md).
+
+Report suspected vulnerabilities privately to the repository owner. Include the affected revision, expected impact, and safe diagnostic details.

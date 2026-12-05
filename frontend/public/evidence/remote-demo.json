@@ -1,0 +1,332 @@
+{
+  "scenario": {
+    "schema_version": 2,
+    "scenario_id": "remote-demo",
+    "destinations": [
+      {
+        "destination": {
+          "kind": "local",
+          "instance_id": "a"
+        },
+        "nominal_cpu_cycles_per_s": 100.0
+      },
+      {
+        "destination": {
+          "kind": "edge",
+          "instance_id": "e"
+        },
+        "nominal_cpu_cycles_per_s": 200.0
+      },
+      {
+        "destination": {
+          "kind": "cloud",
+          "instance_id": "c"
+        },
+        "nominal_cpu_cycles_per_s": 400.0
+      }
+    ],
+    "links": [
+      {
+        "key": {
+          "origin_device_id": "a",
+          "remote": {
+            "kind": "edge",
+            "instance_id": "e"
+          }
+        },
+        "upload": {
+          "rate_bits_per_s": 40.0,
+          "propagation_delay_s": 0.0
+        },
+        "download": {
+          "rate_bits_per_s": 40.0,
+          "propagation_delay_s": 0.0
+        }
+      },
+      {
+        "key": {
+          "origin_device_id": "a",
+          "remote": {
+            "kind": "cloud",
+            "instance_id": "c"
+          }
+        },
+        "upload": {
+          "rate_bits_per_s": 40.0,
+          "propagation_delay_s": 1.0
+        },
+        "download": {
+          "rate_bits_per_s": 20.0,
+          "propagation_delay_s": 1.0
+        }
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": "local-task",
+        "device_id": "a",
+        "input_data_bits": 80.0,
+        "output_data_bits": 40.0,
+        "required_cpu_cycles": 100.0,
+        "priority": 0.0,
+        "arrival_time_s": 0.0,
+        "deadline_time_s": 8.0,
+        "destination": {
+          "kind": "local",
+          "instance_id": "a"
+        },
+        "tier": "medium"
+      },
+      {
+        "task_id": "edge-task",
+        "device_id": "a",
+        "input_data_bits": 80.0,
+        "output_data_bits": 40.0,
+        "required_cpu_cycles": 100.0,
+        "priority": 0.0,
+        "arrival_time_s": 0.0,
+        "deadline_time_s": 8.0,
+        "destination": {
+          "kind": "edge",
+          "instance_id": "e"
+        },
+        "tier": "medium"
+      },
+      {
+        "task_id": "cloud-task",
+        "device_id": "a",
+        "input_data_bits": 80.0,
+        "output_data_bits": 40.0,
+        "required_cpu_cycles": 100.0,
+        "priority": 0.0,
+        "arrival_time_s": 0.0,
+        "deadline_time_s": 5.0,
+        "destination": {
+          "kind": "cloud",
+          "instance_id": "c"
+        },
+        "tier": "medium"
+      }
+    ]
+  },
+  "schema_version": 2,
+  "tasks": [
+    {
+      "assignment": {
+        "task": {
+          "task_id": "local-task",
+          "device_id": "a",
+          "input_data_bits": 80.0,
+          "output_data_bits": 40.0,
+          "required_cpu_cycles": 100.0,
+          "priority": 0.0,
+          "arrival_time_s": 0.0,
+          "deadline_time_s": 8.0
+        },
+        "destination": {
+          "kind": "local",
+          "instance_id": "a"
+        },
+        "tier": "medium"
+      },
+      "status": "completed",
+      "deadline_outcome": "met",
+      "compute_queue_entry_time_s": 0.0,
+      "execution_start_time_s": 0.0,
+      "terminal_time_s": 2.0,
+      "reservation_id": "reservation-1",
+      "allocated_cpu_cycles_per_s": 50.0,
+      "failure_reason": null,
+      "upload_start_time_s": null,
+      "upload_completion_time_s": null,
+      "compute_completion_time_s": 2.0,
+      "download_start_time_s": null,
+      "download_completion_time_s": null,
+      "upload_token": null,
+      "download_token": null,
+      "admission_estimate": null,
+      "dispatch_estimate": null,
+      "assignment_selected": true,
+      "task_id": "local-task"
+    },
+    {
+      "assignment": {
+        "task": {
+          "task_id": "edge-task",
+          "device_id": "a",
+          "input_data_bits": 80.0,
+          "output_data_bits": 40.0,
+          "required_cpu_cycles": 100.0,
+          "priority": 0.0,
+          "arrival_time_s": 0.0,
+          "deadline_time_s": 8.0
+        },
+        "destination": {
+          "kind": "edge",
+          "instance_id": "e"
+        },
+        "tier": "medium"
+      },
+      "status": "completed",
+      "deadline_outcome": "met",
+      "compute_queue_entry_time_s": 2.0,
+      "execution_start_time_s": 2.0,
+      "terminal_time_s": 4.0,
+      "reservation_id": "reservation-2",
+      "allocated_cpu_cycles_per_s": 100.0,
+      "failure_reason": null,
+      "upload_start_time_s": 0.0,
+      "upload_completion_time_s": 2.0,
+      "compute_completion_time_s": 3.0,
+      "download_start_time_s": 3.0,
+      "download_completion_time_s": 4.0,
+      "upload_token": 1,
+      "download_token": 3,
+      "admission_estimate": {
+        "outcome": "on_time",
+        "delivery_time_s": 4.0
+      },
+      "dispatch_estimate": {
+        "outcome": "on_time",
+        "delivery_time_s": 4.0
+      },
+      "assignment_selected": true,
+      "task_id": "edge-task"
+    },
+    {
+      "assignment": {
+        "task": {
+          "task_id": "cloud-task",
+          "device_id": "a",
+          "input_data_bits": 80.0,
+          "output_data_bits": 40.0,
+          "required_cpu_cycles": 100.0,
+          "priority": 0.0,
+          "arrival_time_s": 0.0,
+          "deadline_time_s": 5.0
+        },
+        "destination": {
+          "kind": "cloud",
+          "instance_id": "c"
+        },
+        "tier": "medium"
+      },
+      "status": "completed",
+      "deadline_outcome": "missed",
+      "compute_queue_entry_time_s": 3.0,
+      "execution_start_time_s": 3.0,
+      "terminal_time_s": 6.5,
+      "reservation_id": "reservation-3",
+      "allocated_cpu_cycles_per_s": 200.0,
+      "failure_reason": null,
+      "upload_start_time_s": 0.0,
+      "upload_completion_time_s": 3.0,
+      "compute_completion_time_s": 3.5,
+      "download_start_time_s": 3.5,
+      "download_completion_time_s": 6.5,
+      "upload_token": 2,
+      "download_token": 4,
+      "admission_estimate": {
+        "outcome": "late",
+        "delivery_time_s": 6.5
+      },
+      "dispatch_estimate": {
+        "outcome": "late",
+        "delivery_time_s": 6.5
+      },
+      "assignment_selected": true,
+      "task_id": "cloud-task"
+    }
+  ],
+  "resources": [
+    {
+      "destination": {
+        "kind": "local",
+        "instance_id": "a"
+      },
+      "nominal_cpu_cycles_per_s": 100.0,
+      "allocated_cpu_cycles_per_s": 0.0,
+      "available_cpu_cycles_per_s": 100.0
+    },
+    {
+      "destination": {
+        "kind": "edge",
+        "instance_id": "e"
+      },
+      "nominal_cpu_cycles_per_s": 200.0,
+      "allocated_cpu_cycles_per_s": 0.0,
+      "available_cpu_cycles_per_s": 200.0
+    },
+    {
+      "destination": {
+        "kind": "cloud",
+        "instance_id": "c"
+      },
+      "nominal_cpu_cycles_per_s": 400.0,
+      "allocated_cpu_cycles_per_s": 0.0,
+      "available_cpu_cycles_per_s": 400.0
+    }
+  ],
+  "metrics": {
+    "submitted_tasks": 3,
+    "completed_tasks": 3,
+    "rejected_tasks": 0,
+    "expired_tasks": 0,
+    "on_time_completions": 2,
+    "deadline_misses": 1,
+    "deadline_applicable_tasks": 3,
+    "completion_rate": 1.0,
+    "deadline_miss_rate": 0.3333333333333333,
+    "mean_end_to_end_latency_s": 4.166666666666667,
+    "p95_end_to_end_latency_s": 6.5,
+    "upload": {
+      "count": 2,
+      "mean_s": 2.5
+    },
+    "download": {
+      "count": 2,
+      "mean_s": 2.0
+    },
+    "compute": {
+      "count": 3,
+      "mean_s": 1.1666666666666667
+    },
+    "queue_wait": {
+      "count": 3,
+      "mean_s": 0.0
+    },
+    "makespan_s": 6.5,
+    "throughput_tasks_per_s": 0.46153846153846156,
+    "destinations": [
+      {
+        "destination": {
+          "kind": "local",
+          "instance_id": "a"
+        },
+        "admitted_tasks": 1,
+        "cpu_utilization": 0.15384615384615385
+      },
+      {
+        "destination": {
+          "kind": "edge",
+          "instance_id": "e"
+        },
+        "admitted_tasks": 1,
+        "cpu_utilization": 0.07692307692307693
+      },
+      {
+        "destination": {
+          "kind": "cloud",
+          "instance_id": "c"
+        },
+        "admitted_tasks": 1,
+        "cpu_utilization": 0.038461538461538464
+      }
+    ],
+    "cpu_tiers": {
+      "low": 0,
+      "medium": 3,
+      "high": 0
+    }
+  }
+}

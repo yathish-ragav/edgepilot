@@ -25,11 +25,11 @@ The project aims to build a reproducible edge-cloud simulator and compare learne
 | EP-013 | Delivered | Research scenario and result JSON v2, strict metrics, seeded workloads, baseline policies, action validation, and paired experiments with provenance. PR #10 merged at `98762fb`. |
 | EP-014 | Delivered | Arrival-stepped Gymnasium environment, masked CPU DQN, and a paired held-out experiment. PR #11 merged at `a442b61`. |
 | EP-015 | Delivered | Analytical energy accounting and a 400-run, validation-selected DQN comparison across workload and learner seeds. PR #12 merged at `c433e59`. |
-| EP-016 | Owner-approved delivery candidate, pending merge | Versioned API, durable execution history, reconstructed replay, research archive, architecture workspace, and local React research console. |
-| EP-017 | Planned | Access control, isolation, artifact integrity, retention, and resource-abuse protections before public deployment, plus release documentation and the first stable v1.0.0 release. |
+| EP-016 | Delivered in PR #13 at `5e2ed1c` | Versioned API, durable execution history, reconstructed replay, research archive, architecture workspace, and local React research console. |
+| EP-017 | Owner-accepted delivery candidate | Access control, isolation, artifact integrity, retention, and resource-abuse protections before public deployment, plus release documentation and the first stable v1.0.0 release. |
 | Later milestones | Proposed | Dynamic networking, live telemetry, and physical orchestration. |
 
-The delivered checkpoint is EP-015 at `c433e59`, estimated at **85/100**. EP-016 targets **93/100** after merge.
+The delivered checkpoint is EP-016 at `5e2ed1c` (PR #13), estimated at **93/100**. EP-017 is an owner-accepted delivery candidate awaiting merge and separate publication and deployment approvals.
 
 ## Architecture register
 
@@ -64,6 +64,7 @@ The delivered checkpoint is EP-015 at `c433e59`, estimated at **85/100**. EP-016
 | [ADR-012](../decisions/ADR-012-analytical-energy-accounting.md) | Accepted within the reviewed EP-015 scope of synthetic active-stage energy accounting. |
 | [ADR-013](../decisions/ADR-013-console-modular-monolith.md) | Accepted within the verified EP-016 trusted-local, single-API, single-operator scope. |
 | [ADR-014](../decisions/ADR-014-console-postgresql.md) | Accepted within the verified EP-016 trusted-local, single-API, single-operator scope. |
+| [ADR-015](../decisions/ADR-015-hosted-security.md) | Accepted within the verified EP-017 single-operator, hosted-security, and loopback-staging scope. |
 
 ## Validation and review
 
@@ -79,7 +80,7 @@ The delivered checkpoint is EP-015 at `c433e59`, estimated at **85/100**. EP-016
 - **APPROVE WITH MINOR COMMENTS**, with zero blocking findings. Independent validation recorded **217 passing tests** and **887/910 statements covered (97.47%)** overall.
 - The execution-model diagram focuses on runtime behavior and omits `CREATED` and `PENDING_VALIDATION`. The omission was accepted as a non-blocking presentation choice.
 - Static Mermaid inspection passed. Visual inspection of all three diagrams on GitHub was requested before merge. This record contains no visual verification evidence.
-- Clean-environment package installation remains tracked under QA-009-05.
+- EP-017 verified clean-environment package installation and closed QA-009-05.
 
 ### EP-011 review and validation
 
@@ -155,7 +156,7 @@ The pass uses the existing frontend dependencies and API contracts. Research sou
 | QA-009-02 | The public scenario parser accepts bytes through `json.loads` despite its declared `str` interface. Add an explicit type guard during the next configuration validation enhancement. | Closed locally in EP-013. The parser rejects non-string inputs and has a bytes regression test. |
 | QA-009-03 | Large integer scenario timestamps may lose precision during float normalization. The format documents effective normalized values. The standalone network API accepts Python integers and floats and normalizes them to binary64. Precision lost before a value reaches this API cannot be recovered, including a positive source value already rounded to zero. A future scenario parser must validate source numbers before lossy normalization according to an approved numerical contract. Resolve scenario timestamp normalization before research workload generation. | Closed locally for research inputs. V2 validates source precision for all timestamps. V1 rejects inexact integer-valued timestamps and retains fractional normalization. |
 | QA-009-04 | Result payloads omit source revision provenance. Establish revision and experiment metadata tracking before reproducible research experiments. | Closed locally for paired experiments. Each run records effective inputs, seed, policy, revision, dirty status, and source digest. V1 export retains its original schema. |
-| QA-009-05 | Clean-environment wheel installation was outside independent verification. Complete packaging verification before release. | Open, non-blocking |
+| QA-009-05 | Built EdgePilot 1.0.0 as a wheel, installed it in a fresh Python 3.11 environment with hash-locked CPU dependencies, confirmed metadata and entry point, and reproduced the legacy JSON SHA-256. | Closed in EP-017 candidate |
 
 ## Deferred functionality and research limitations
 
@@ -183,4 +184,31 @@ ADR-009 now records ADR-004 as Accepted within the EP-014 scope. The owner accep
 - With Node 22.23.2, `npm ci`, lint, TypeScript, **10 frontend unit tests**, the production build, and `npm audit` passed. npm reported zero vulnerabilities and flagged the locked ESLint version as deprecated. Vite warned about the size of the Plotly chunk.
 - The exact application source built and started in the isolated `edgepilot-ep016-final` Compose project at <http://127.0.0.1:18086>. PostgreSQL 16.15 and the API were healthy. On both PostgreSQL versions, Alembic reached `0001_console_runs` and reported no new upgrade operations. A completed JSON result was byte-identical after restarting the Compose API.
 - All **7 Playwright tests** passed across the two isolated Compose projects. The primary stack passed three interaction tests and three responsive inspections covering all 11 views at 1440, 1920 and 390 pixels. The empty-artifact stack passed the missing-data test. Additional browser checks passed for replay playback, pause, stepping, keyboard seeking, filters, and run-specific task navigation, plus all 14 ADR entries and all six published rates. The browser showed optimized DQN at **89.51% / 23.75%**, reference DQN at **86.93% / 26.61%**, and earliest delivery at **98.83% / 14.61%** for completion and deadline misses, respectively.
-- Git whitespace checks passed for tracked, staged, and 54 untracked files. The 33 screenshots and coverage XML are saved under ignored `artifacts/ep-016-final/`. GitHub CI and merge remain pending.
+- Git whitespace checks passed for tracked, staged, and 54 untracked files. The 33 screenshots and coverage XML are saved under ignored `artifacts/ep-016-final/`. PR #13 subsequently merged at `5e2ed1c`.
+
+### EP-017 release candidate
+
+EP-017 adds a hosted mode with one revocable operator session, an anonymous approved-evidence surface, server-side route protection, TLS termination, bounded ingress and execution, and an operator-managed database volume. Trusted-local Compose remains loopback-only. The owner accepted ADR-015 within the verified single-operator, hosted-security, and loopback-staging scope. Source and model training outputs from EP-015 were preserved.
+
+- The full Python suite passed 374 tests with 93.14% statement coverage against an isolated PostgreSQL database, including the original EP-015 exports and both seed-17 checkpoints. Alembic reported no schema drift.
+- The clean wheel installation imported EdgePilot 1.0.0 outside the checkout, validated dependency compatibility and reproduced legacy CLI SHA-256 `ae7b58d9f518317a25d31815f655ec16802d4ef5e3323058ff23b679ab270f5c`.
+- Frontend lint, typecheck, ten unit tests and production build passed. npm audit reported zero vulnerabilities. Chromium verified and captured all eleven views at 390, 1440 and 1920 px. The README shows screenshots from the actual release-candidate console.
+- Both final Compose profiles completed migration and reported healthy with fresh verification storage. Only nginx published loopback ports. Chromium passed six trusted-local checks, one unavailable-artifact check, and one hosted HTTPS access-control check. HTTPS acceptance also verified proxy throttling, request size, CSRF, logout, approved DQN inference, and rejection of altered report bytes.
+- A PostgreSQL dump restored into an isolated database with a hosted DQN result matching the stored result. The tested Compose URLs were `http://127.0.0.1:18177/` and `https://localhost:18447/` with a staging certificate.
+- The owner approved the eleven-file evidence inventory for local preparation. External publication requires separate authorization. Before public deployment, select and size a host, configure DNS and TLS, and rehearse a restore with the final persistence and backup policy. No public deployment or release publication occurred.
+
+### EP-017 independent review and final corrections
+
+GitHub Copilot returned **APPROVE WITH MINOR COMMENTS** with zero blocking implementation defects. The locked sync replaced the stale installed EdgePilot 0.1.0 metadata with 1.0.0. `uv lock --check`, `uv sync --locked --all-groups`, and `uv sync --locked --all-groups --check` passed. The installed CLI remained functional and reproduced the legacy JSON hash.
+
+Staging CI and the runbook now grant key access to nginx UID 101 using an ACL. A fresh loopback hosted stack verified nginx ran as UID/GID 101, could read the key, and completed a trusted-certificate readiness check. The key had a `0640` ACL mask with no owning-group or other access. Only the changed web image was rebuilt. One focused Playwright test passed with disposable credentials, covering approved evidence, anonymous denial, sign-in, simulation submission, private result retrieval, sign-out, and rejection of the captured session cookie after revocation. The isolated stack was stopped and its test database retained. Frontend lint and typecheck, all ten frontend unit tests, the web production build, Ruff, and Git whitespace checks passed.
+
+The 11 inventoried files matched SHA-256 and total 29,262,260 bytes before packaging. Both seed-17 checkpoint identities matched the selection and loaded with the weight-only reader. Inspection of report fields and checkpoint metadata found synthetic experiment records and research provenance, with no private experiment history, credentials, or personal data identified. Raw research records remain necessary for the frozen inventory and offline reproduction. The public console serves projections and the curated demonstration.
+
+The architecture register displays the owner-accepted ADR-015 scope. Public deployment approval is separate and depends on the host and operational gates in the [deployment runbook](deployment.md). The established evidence remains 374 Python tests and 3,152/3,384 statements covered (93.14%), eight browser checks, both Compose modes, clean wheel installation, and a PostgreSQL dump and isolated restore. Delivered progress remains 93/100.
+
+### EP-017 owner acceptance and source delivery
+
+The owner accepted EP-017 and ADR-015 within the verified single-operator, hosted-security, and loopback-staging scope. The owner approved preparation of the eleven-file EP-015 inventory and delivery of the source on `feat/v1-release`. Main remains at the delivered EP-016 checkpoint for this candidate. Merge, external asset publication, and opening internet ingress require separate approval.
+
+Final focused checks reconciled all fifteen ADR statuses, passed frontend lint and typecheck, ten frontend unit tests, 77 focused Python unit tests, Ruff, and Git whitespace checks. The curated public demonstration matched the deterministic CLI export. The locally prepared research archive contained exactly the eleven approved files, all matching the unchanged manifest. The final wheel's metadata, CLI entry point, and internal file hashes were verified. Installation into a clean environment reproduced the legacy CLI SHA-256.

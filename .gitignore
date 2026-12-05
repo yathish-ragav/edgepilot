@@ -251,5 +251,12 @@ Thumbs.db
 # Console frontend and browser test output
 /frontend/node_modules/
 /frontend/dist/
+/frontend/.vite/
 /frontend/test-results/
 /frontend/playwright-report/
+
+# Deployment secrets and database exports
+/tls/
+*.key
+*.pem
+*.dump

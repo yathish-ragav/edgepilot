@@ -1,0 +1,18 @@
+{
+  "release": "v1.0.0",
+  "schema_version": 1,
+  "sha256": {
+    "final.json": "9d7abfcf938b70307b347762e82d8c82c476160ac4cf3fcac7575ff056bc0f69",
+    "lower-learning-rate-17.json": "0fea450e547989891f54bc175a9635d1b25a4b1c987a8a2a18d844a4cc63a975",
+    "lower-learning-rate-17.pt": "28849ab3da21686160ebe3c2438fb9a753d79dd06e56b8d53c3b91b374c5fcfd",
+    "lower-learning-rate-43.json": "182f23f824a2d2cd0f8f392eaa069a6ecf75e32fae8fadfb4722f59fba61eab4",
+    "lower-learning-rate-71.json": "45548fb8d424ed598583b5792a0806959ffeedcfa8586153768a771085765539",
+    "protocol.json": "ecb1c72f2e6d15b3b25b22b3f82bf8653fea301cc0cd810c055c5af165089a6a",
+    "reference-128-17.json": "42b22f88ad34e613afad4b3a65499f51e53397bab0cdc696712024f0d8671edb",
+    "reference-128-17.pt": "3597b65597864337ff89ce698964ccbb63fa479c8bb01554e3fe6b621f9f2367",
+    "reference-128-43.json": "a02bc742afd02883005e069fab0e470cbb347c73631953af7ac1e5095ee2dcd5",
+    "reference-128-71.json": "b92747d9a7ea0014057d2219dccff7599757a7092810a42138db3d09ce487343",
+    "selection.json": "561399dedba39bf8ef3d7fcedfded070d538e3f0b8b7cc026886b0c7e41c2c36"
+  },
+  "study": "EP-015"
+}
