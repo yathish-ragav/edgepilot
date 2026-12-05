@@ -7,6 +7,8 @@ from pathlib import Path
 
 from sqlalchemy.engine import URL, make_url
 
+from edgepilot.console.security import HostedSecurity
+
 
 def database_url() -> URL:
     configured = os.getenv("EDGEPILOT_DATABASE_URL")
@@ -52,8 +54,19 @@ class Settings:
     reference: Checkpoint | None = None
     optimized: Checkpoint | None = None
     origins: tuple[str, ...] = ()
+    mode: str = "trusted-local"
+    security: HostedSecurity | None = None
+    manifest_sha256: str | None = None
 
     def __post_init__(self) -> None:
+        if self.mode not in {"trusted-local", "hosted"}:
+            raise ValueError("Unknown deployment mode")
+        if self.mode == "hosted" and (self.security is None or self.origins):
+            raise ValueError("Hosted mode requires operator authentication and same-origin access")
+        if self.mode == "hosted" and not self.database.password:
+            raise ValueError("Hosted mode requires a database credential")
+        if self.manifest_sha256 and not re.fullmatch("[a-f0-9]{64}", self.manifest_sha256):
+            raise ValueError("Expected a lowercase SHA-256 manifest pin")
         if not 1 <= self.timeout_s <= 120 or not 1 <= self.max_active <= 32:
             raise ValueError("Expected timeout 1–120 seconds and active capacity 1–32")
         if self.reference and self.optimized and self.reference.sha256 == self.optimized.sha256:
@@ -64,7 +77,16 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         artifacts = os.getenv("EDGEPILOT_ARTIFACT_DIR")
+        mode = os.getenv("EDGEPILOT_MODE", "trusted-local")
         return cls(
+            mode=mode,
+            security=HostedSecurity(
+                os.getenv("EDGEPILOT_PUBLIC_ORIGIN", ""),
+                os.getenv("EDGEPILOT_OPERATOR_VERIFIER", ""),
+            )
+            if mode == "hosted"
+            else None,
+            manifest_sha256=os.getenv("EDGEPILOT_MANIFEST_SHA256") or None,
             timeout_s=int(os.getenv("EDGEPILOT_TIMEOUT_S", "30")),
             max_active=int(os.getenv("EDGEPILOT_MAX_ACTIVE", "8")),
             artifacts=Path(artifacts) if artifacts else None,

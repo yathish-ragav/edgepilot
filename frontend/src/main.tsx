@@ -8,6 +8,8 @@ import { Replay } from './Replay'
 import { Architecture } from './Architecture'
 import { NoRunEvidence } from './EvidenceWorkspace'
 import { RenderBoundary } from './RenderBoundary'
+import { Operator } from './Operator'
+import type { Session } from './Operator'
 import { Simulator } from './Simulator'
 import { BenchmarkView, EnergyView, TrainingView } from './StudyViews'
 import { Shell, locationView } from './Shell'
@@ -47,12 +49,15 @@ function App() {
   const [locationKey, setLocationKey] = useState(() => location.href)
   const [preview, setPreview] = useState<Scenario>()
   const [connection, setConnection] = useState<'checking' | 'ready' | 'unavailable'>('checking')
+  const [session, setSession] = useState<Session>()
+  const [sessionError, setSessionError] = useState('')
+  const operator = session?.operator === true
   const view = locationView()
   useEffect(() => { window.scrollTo(0, 0) }, [view])
   const selected = new URL(locationKey).searchParams.get('run')
-  const latest = useResource<Run[]>(!selected && ['overview', 'topology', 'execution', 'replay', 'energy'].includes(view) ? '/runs?limit=4&offset=0' : null)
+  const latest = useResource<Run[]>(operator && !selected && ['overview', 'topology', 'execution', 'replay', 'energy'].includes(view) ? '/runs?limit=4&offset=0' : null)
   const overviewRun = latest?.data?.find(item => item.status === 'completed')?.id
-  const state = useRun(selected ?? overviewRun ?? null)
+  const state = useRun(operator ? selected ?? overviewRun ?? null : null)
   const benchmark = useResource<Benchmark>(['overview', 'policies', 'energy'].includes(view) ? '/artifacts/benchmark' : null)
   useEffect(() => {
     function change() { setLocationKey(location.href) }
@@ -68,6 +73,18 @@ function App() {
     let timer: ReturnType<typeof setTimeout>
     async function check() {
       try {
+        try {
+          const current = await api<Session>('/session', { signal: abort.signal })
+          if (!abort.signal.aborted) {
+            setSession(current)
+            setSessionError('')
+          }
+        } catch {
+          if (!abort.signal.aborted) {
+            setSession(undefined)
+            setSessionError('Operator session is unavailable.')
+          }
+        }
         await api('/readiness', { signal: abort.signal })
         if (!abort.signal.aborted) setConnection('ready')
       } catch {
@@ -79,6 +96,15 @@ function App() {
     return () => { abort.abort(); clearTimeout(timer) }
   }, [])
 
+  function updateSession(next: Session) {
+    setSession(next)
+    if (!next.operator) {
+      setPreview(undefined)
+      history.replaceState(null, '', location.pathname + location.hash)
+      setLocationKey(location.href)
+    }
+  }
+
   function open(id: string, target = 'execution') {
     setPreview(undefined)
     history.pushState(null, '', `?run=${encodeURIComponent(id)}#${target}`)
@@ -88,32 +114,41 @@ function App() {
   const run = state?.detail?.run
   const result = state?.result
   const runScenario = state?.detail?.scenario
-  const scenario = view === 'topology' ? preview ?? runScenario : runScenario
-  const runState = (selected || overviewRun) && <div className="stack">
+  const scenario = operator ? (view === 'topology' ? preview ?? runScenario : runScenario) : undefined
+  const runState = operator && (selected || overviewRun) && <div className="stack">
     {!state && <Notice>Loading experiment…</Notice>}
     {state?.error && <Notice error>{state.error}</Notice>}
     {state?.detail && <RunOverview detail={state.detail} result={result} />}
     {(run?.status === 'queued' || run?.status === 'running') && <Notice>Simulation {run.status}. Results appear after the run finishes.</Notice>}
     {run?.error && <Notice error>{run.error.message}</Notice>}
   </div>
-  return <Shell view={view} connection={connection}><RenderBoundary view={view}>
+  const privateView = ['simulator', 'history'].includes(view)
+  return <Shell view={view} connection={connection} operator={operator} sessionControl={
+    session?.mode === 'hosted' && <details className="operator-menu">
+      <summary>{operator ? 'Operator session' : 'Operator sign-in'}</summary>
+      <Operator session={session} onSession={updateSession} />
+    </details>
+  }><RenderBoundary view={view}>
+    {privateView && !operator && <Empty title="Operator access required">
+      {sessionError || (session ? 'Sign in from the header to submit and inspect private experiments.' : 'Checking access…')}
+    </Empty>}
     {view === 'overview' && <>
       {!benchmark && <Notice>Loading EP-015 evidence…</Notice>}
       {latest?.error && <Notice error>{latest.error}</Notice>}
       {benchmark?.error && !benchmark.missing && <Notice error>{benchmark.error}</Notice>}
       <Overview benchmark={benchmark?.data} result={result} scenario={scenario} onOpen={open} />
     </>}
-    <div hidden={view !== 'simulator'}><Simulator onRun={id => open(id, 'simulator')} onValidate={setPreview} preview={preview} /></div>
-    {view === 'simulator' && selected && <section aria-label="Persisted experiment" className="stack lab-results">
+    {operator && <div hidden={view !== 'simulator'}><Simulator onRun={id => open(id, 'simulator')} onValidate={setPreview} preview={preview} /></div>}
+    {operator && view === 'simulator' && selected && <section aria-label="Persisted experiment" className="stack lab-results">
       <div className="section-heading"><h2>Persisted experiment</h2><p>Recorded inputs and results for this run. Form edits apply to the next submission.</p></div>
       {runState}
       {result && <div className="actions"><a className="button" href="#topology">Inspect infrastructure</a><a className="button" href="#execution">Inspect tasks</a><a className="button primary" href="#replay">Replay experiment</a></div>}
     </section>}
     {view === 'topology' && <Infrastructure scenario={scenario} result={preview ? undefined : result} />}
-    {view === 'replay' && (result ? <Replay key={result.run.id} result={result} /> : <div className="stack">{runState}{!latest && !selected ? <Notice>Loading recent experiments…</Notice> : !overviewRun && !selected ? <NoRunEvidence/> : state?.detail?.run.status === 'failed' ? <NoRunEvidence/> : null}</div>)}
-    {view === 'history' && <HistoryView onOpen={open} />}
+    {view === 'replay' && (result ? <Replay key={result.run.id} result={result} /> : <div className="stack">{runState}{operator && !latest && !selected ? <Notice>Loading recent experiments…</Notice> : !overviewRun ? <NoRunEvidence/> : state?.detail?.run.status === 'failed' ? <NoRunEvidence/> : null}</div>)}
+    {operator && view === 'history' && <HistoryView onOpen={open} />}
     {view === 'execution' && <div className="stack">
-      {!selected && !overviewRun && (latest ? <NoRunEvidence/> : <Notice>Loading recent experiments…</Notice>)}
+      {!overviewRun && (!operator || !selected) && (!operator || latest ? <NoRunEvidence/> : <Notice>Loading recent experiments…</Notice>)}
       {runState}
       {result && <><div className="actions"><a className="button primary" href={`?run=${encodeURIComponent(result.run.id)}#replay`}>Replay experiment</a></div><Lifecycle key={locationKey} result={result} /></>}
     </div>}

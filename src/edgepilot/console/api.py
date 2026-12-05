@@ -3,6 +3,7 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from threading import Event, Thread
 from typing import Annotated
 from uuid import UUID
@@ -11,6 +12,7 @@ from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -29,6 +31,7 @@ from edgepilot.console.schemas import (
     RunRequest,
     RunResult,
 )
+from edgepilot.console.security import COOKIE, SESSION_SECONDS, HostedBoundary, Sessions
 from edgepilot.console.worker import dispatch
 
 LOGGER = logging.getLogger(__name__)
@@ -86,18 +89,40 @@ class LimitInput:
         await _response(error)(scope, receive, send)
 
 
+class LoginRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
+    sessions = (
+        Sessions(settings.security) if settings.mode == "hosted" and settings.security else None
+    )
     store = Store(settings.database)
     worker_ready = Event()
+    if sessions:
+        settings = replace(settings, reference=None, optimized=None)
+    pins: dict[str, str] | None = None
     benchmark: dict | None = None
     models: dict[str, artifacts.ModelIdentity] = {}
 
     def load_artifacts() -> None:
-        nonlocal benchmark, models
-        if settings.artifacts:
+        nonlocal benchmark, models, pins, settings
+        if settings.artifacts and (not sessions or settings.manifest_sha256):
             try:
-                benchmark, models = artifacts.study(settings.artifacts)
+                if settings.manifest_sha256:
+                    pins = artifacts.release_manifest(settings.artifacts, settings.manifest_sha256)
+                benchmark, models = artifacts.study(settings.artifacts, pins)
+                if sessions and pins:
+                    approved = {}
+                    for key in ("reference", "optimized"):
+                        try:
+                            approved[key] = artifacts.release_checkpoint(
+                                settings.artifacts, benchmark[key], models, pins
+                            )
+                        except ARTIFACT_ERRORS:
+                            LOGGER.warning("Approved %s checkpoint is unavailable", key)
+                    settings = replace(settings, **approved)
             except ARTIFACT_ERRORS:
                 LOGGER.warning("Configured EP-015 artifact set is unavailable or invalid")
 
@@ -114,8 +139,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await run_in_threadpool(worker.join)
             store.engine.dispose()
 
-    app = FastAPI(title="EdgePilot Console", version="1", lifespan=lifespan)
+    app = FastAPI(
+        title="EdgePilot Console",
+        version="1",
+        lifespan=lifespan,
+        openapi_url=None if sessions else "/openapi.json",
+    )
     app.add_middleware(LimitInput)
+    if sessions:
+        app.add_middleware(HostedBoundary, sessions=sessions)
+
+    @app.get("/api/v1/session")
+    def session(request: Request) -> dict:
+        return {
+            "mode": settings.mode,
+            "operator": sessions is None or sessions.authorized(request.cookies.get(COOKIE)),
+        }
+
+    if sessions:
+
+        @app.post("/api/v1/session/login")
+        def login(payload: LoginRequest) -> JSONResponse:
+            status, token = sessions.login(payload.password)
+            if token is None:
+                if status == 429:
+                    raise Problem(429, "login_rate_limited", "Wait before trying again.")
+                raise Problem(401, "invalid_credentials", "Incorrect operator credential.")
+            response = JSONResponse({"mode": "hosted", "operator": True})
+            response.set_cookie(
+                COOKIE,
+                token,
+                max_age=SESSION_SECONDS,
+                httponly=True,
+                secure=True,
+                samesite="strict",
+            )
+            return response
+
+        @app.post("/api/v1/session/logout")
+        def logout(request: Request) -> JSONResponse:
+            sessions.logout(request.cookies[COOKIE])
+            response = JSONResponse({"mode": "hosted", "operator": False})
+            response.delete_cookie(COOKIE, httponly=True, secure=True, samesite="strict")
+            return response
+
     if settings.origins:
         app.add_middleware(
             CORSMiddleware,
@@ -237,7 +304,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.artifacts is None or report_id not in models:
             raise Problem(404, "artifact_unavailable", "Training report is unavailable.")
         try:
-            return artifacts.training(settings.artifacts, models[report_id])
+            return artifacts.training(settings.artifacts, models[report_id], pins)
         except ARTIFACT_ERRORS as error:
             raise Problem(
                 404, "artifact_unavailable", "Training report failed validation."

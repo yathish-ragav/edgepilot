@@ -1,8 +1,10 @@
 [project]
 name = "edgepilot"
-version = "0.1.0"
+version = "1.0.0"
 description = "An Intelligent Deep Reinforcement Learning Framework for Dynamic Resource Allocation and Task Offloading in Edge-Cloud Computing Networks."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11,<3.12"
 dependencies = ["gymnasium>=1.2,<2", "numpy>=2,<3", "torch==2.8.0+cpu"]
 

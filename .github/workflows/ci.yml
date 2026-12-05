@@ -104,3 +104,67 @@ jobs:
           npm --prefix frontend run preview -- --host 127.0.0.1 --port 5173 &
           curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:5173/api/v1/readiness
           npm --prefix frontend run e2e
+
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=moderate
+        working-directory: frontend
+
+  release-candidate:
+    name: Wheel and hosted HTTPS smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: '0.13.12'
+          python-version: '3.11'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install and verify the release wheel in a clean environment
+        run: bash scripts/verify-wheel.sh
+      - name: Install browser dependencies
+        run: npm ci && npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Verify hosted mode over loopback HTTPS
+        run: |
+          work="$(mktemp -d)"
+          export EDGEPILOT_TLS_DIR="$work/tls"
+          export EDGEPILOT_HOST_ARTIFACT_DIR="$work/research"
+          export EDGEPILOT_HOSTED_DB_VOLUME="edgepilot-https-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          export EDGEPILOT_PUBLIC_ORIGIN=https://localhost:8443
+          export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+          export CONSOLE_E2E_URL="$EDGEPILOT_PUBLIC_ORIGIN"
+          export CONSOLE_HOSTED_PASSWORD_FILE="$work/operator"
+          export CONSOLE_E2E_MISSING_ARTIFACTS=1
+          mkdir -p "$EDGEPILOT_TLS_DIR" "$EDGEPILOT_HOST_ARTIFACT_DIR"
+          (umask 077 && openssl rand -hex 32 > "$CONSOLE_HOSTED_PASSWORD_FILE")
+          export EDGEPILOT_OPERATOR_VERIFIER="$(python -c '
+          import hashlib, pathlib, secrets, sys
+          password = pathlib.Path(sys.argv[1]).read_text().strip().encode()
+          salt = secrets.token_bytes(16)
+          print(salt.hex() + ":" + hashlib.scrypt(password, salt=salt, n=2**15, r=8, p=1, maxmem=64*1024**2).hex())
+          ' "$CONSOLE_HOSTED_PASSWORD_FILE")"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+            -addext subjectAltName=DNS:localhost -keyout "$EDGEPILOT_TLS_DIR/privkey.pem" \
+            -out "$EDGEPILOT_TLS_DIR/fullchain.pem"
+          if ! command -v setfacl >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y acl
+          fi
+          chmod 700 "$EDGEPILOT_TLS_DIR"
+          chmod 600 "$EDGEPILOT_TLS_DIR/privkey.pem"
+          setfacl -m u:101:rx "$EDGEPILOT_TLS_DIR"
+          setfacl -m u:101:r-- "$EDGEPILOT_TLS_DIR/privkey.pem"
+          docker compose -p edgepilot-https-ci -f compose.yaml -f compose.hosted.yaml config --quiet
+          docker volume create "$EDGEPILOT_HOSTED_DB_VOLUME"
+          docker compose -p edgepilot-https-ci -f compose.yaml -f compose.hosted.yaml up --build --wait
+          docker compose -p edgepilot-https-ci -f compose.yaml -f compose.hosted.yaml exec -T web \
+            sh -ec 'test "$(id -u):$(id -g)" = 101:101; test "$(wc -c </run/tls/privkey.pem)" -gt 0'
+          curl --cacert "$EDGEPILOT_TLS_DIR/fullchain.pem" --fail "$EDGEPILOT_PUBLIC_ORIGIN/api/v1/readiness"
+          npm --prefix frontend run e2e -- hosted.spec.ts
