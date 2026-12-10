@@ -5,6 +5,8 @@
 - Date: 2026-12-03
 - Related decisions: ADR-001, ADR-002, ADR-003, ADR-005
 
+The [implemented v1.0.0 architecture](v1.0.0.md) summarizes current wiring and deployment evidence. The sections below retain the original design context and decision scope.
+
 ## 1. Purpose
 
 Define the internal components and responsibility boundaries of the EdgePilot discrete-event simulator.

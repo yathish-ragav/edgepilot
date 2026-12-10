@@ -5,6 +5,8 @@
 **Version:** 0.1.0
 **Status:** Proposed — Pending architecture review
 
+The [implemented v1.0.0 architecture](v1.0.0.md) summarizes current wiring and deployment evidence. The sections below retain the original design context and decision scope.
+
 ## 1. Project Objective
 
 EdgePilot is a research-oriented edge-cloud computing framework designed to investigate intelligent task offloading and dynamic CPU resource allocation using deep reinforcement learning.

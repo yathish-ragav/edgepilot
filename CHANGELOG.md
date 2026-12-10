@@ -1,10 +1,11 @@
 # Changelog
 
-## 1.0.0 release candidate
+## v1.0.0 · First stable research simulation release
 
-- Add single-operator access and approved public research evidence in hosted mode, with a separate trusted-local profile.
-- Add TLS proxy configuration, request and resource ceilings, and operator-managed PostgreSQL persistence.
-- Add a pinned EP-015 artifact inventory, clean-wheel verification, and deployment and recovery instructions.
-- Retain the deterministic simulator, CLI, independently reviewed local research console and published EP-015 synthetic results.
+Publication pending owner approval. See the [release notes](release/v1.0.0.md) and [acceptance record](docs/development/ep-020-release-acceptance.md).
 
-The owner accepted the EP-017 implementation and ADR-015 within the verified single-operator HTTPS loopback scope. The approved EP-015 inventory is eligible for local release-asset preparation. Merge, external publication, and internet-facing deployment remain separate gates.
+- Deterministic local, edge and cloud simulation with seeded workloads, directional links, FIFO and fixed CPU tiers.
+- Four deterministic baselines, masked CPU DQN, offline training and paired evaluation, with frozen EP-015 energy and policy evidence.
+- Versioned CLI and API, PostgreSQL experiment history, and the EP-019 research console with task and infrastructure inspection, animated replay, and benchmark, training and energy analysis.
+- Trusted-local and operator HTTPS staging profiles, plus an anonymous preset deployment candidate on Vercel and Railway under Proposed ADR-016.
+- Locked wheel verification, a pinned research inventory, deployment and recovery runbooks, and a phased roadmap.

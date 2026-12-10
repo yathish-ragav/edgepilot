@@ -4,15 +4,30 @@
 
 [![CI](https://github.com/yathish-ragav/edgepilot/actions/workflows/ci.yml/badge.svg)](https://github.com/yathish-ragav/edgepilot/actions/workflows/ci.yml)
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB)](pyproject.toml)
+[![PyTorch CPU](https://img.shields.io/badge/PyTorch-CPU-EE4C2C)](pyproject.toml)
 [![MIT License](https://img.shields.io/badge/license-MIT-6a9)](LICENSE)
 
-EdgePilot is a reproducible research platform for studying where edge-cloud tasks should execute and how much CPU they should reserve. A deterministic simulator drives a CLI, a CPU-based DQN, four deterministic baselines, and a research console with persistent experiments, virtual-time replay, training analytics, and held-out comparisons.
+EdgePilot studies a joint decision in edge-cloud computing. When a device submits a task, should it compute locally, send the task to an edge node, or offload it to the cloud? How much CPU should the destination reserve? Offloading can reduce compute time while introducing transfer delays. Larger reservations can finish individual tasks sooner while delaying others in the destination queue.
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [DQN](#dqn-and-action-masking) · [Research](#research-evidence) · [Deployment](#deployment-and-security) · [Verification](#verification-and-repository-guide)
+The deterministic simulator puts those trade-offs under experimental control. Run scenarios from the CLI or research console, inspect each decision and its consequences, and compare a masked CPU DQN with four deterministic baselines on shared workloads.
+
+**[Open the live console](https://edgepilot-livid.vercel.app)** · **[Read the EP-015 study](docs/development/ep-015-research-results.md)** · [Documentation](docs/development/project-status.md) · [Quick start](#quick-start) · [Architecture](#architecture) · [DQN](#dqn-and-action-masking) · [Research](#research-evidence) · [Deployment](#deployment-and-security) · [Verification](#verification-and-repository-guide)
 
 ## Research console
 
-The workspace connects each persisted experiment to its inputs, task snapshots and analytical energy accounting. The evidence views display the frozen EP-015 export when the approved files are provisioned.
+Start with the bundled recording or submit a seeded preset in **Simulation Lab**. The public deployment accepts preset runs and gives the submitting browser access to its results and JSON export. A trusted local console also supports custom scenario JSON.
+
+| Workspace | What to inspect |
+| --- | --- |
+| Simulation Lab | Select a workload profile, infrastructure preset, policy and seeds. Inspect submitted, completed and deadline-missed tasks. |
+| Infrastructure Explorer | Inspect destinations, directional links and CPU allocations. |
+| Task Explorer | Filter task outcomes and inspect upload, queue, compute and download timing. |
+| Replay | Animate recorded stage boundaries and inspect task movement and reserved CPU on the virtual timeline. |
+| Policy Benchmarks | Compare held-out policies across workload profiles and infrastructure conditions. |
+| Training Analytics | Examine frozen learning traces and their model provenance. |
+| Energy Analysis | Compare modeled joules by stage or policy and examine normalization by task outcome. |
+
+The screenshots show the final EP-019 production build in local verification with the approved study and bundled replay.
 
 ![EdgePilot overview with EP-015 held-out completion, deadline misses and policy comparisons](docs/images/console-overview.png)
 
@@ -46,33 +61,18 @@ docker compose up --build --wait
 
 Open `http://127.0.0.1:8080/`. In **Simulation Lab**, submit the bundled Custom JSON demo, then inspect it in **Task Explorer**, **Replay**, or **Experiment History**. Follow the deployment runbook to attach the approved EP-015 exports and enable evidence or local DQN inference. [Console and API reference](docs/interfaces/console.md) · [Deployment and artifact provisioning](docs/development/deployment.md)
 
+For native console development with an existing PostgreSQL instance, migrate the database and start FastAPI and Vite on loopback using the [native startup commands](docs/interfaces/console.md). To compare policies from the CLI, use the seeded research commands in the [research simulator guide](docs/interfaces/research-simulator.md).
+
 ## Architecture
 
-```mermaid
-flowchart LR
-    CLI[Scenario and research CLI] --> Inputs[Scenario decoder and workload generator]
-    UI[React research console] --> API[FastAPI v1 adapter]
-    API --> Inputs
-    API <--> DB[(PostgreSQL experiment history)]
-    DB <--> Worker[Single elected dispatcher]
-    Worker --> Engine[Deterministic event engine]
-    Inputs --> Engine
-    Engine <--> Decision[Arrival decision and safety validation]
-    Baselines[Explicit and baseline proposals] --> Decision
-    DQN[Gymnasium adapter and CPU DQN] <--> Decision
-    Engine --> Net[Directional static links]
-    Engine --> FIFO[Per-destination FIFO scheduler]
-    FIFO --> CPU[CPU reservation manager]
-    Engine --> Evidence[Snapshots, metrics and analytical energy]
-    Evidence --> Worker
-    Evidence --> CLI
-    Artifact[Verified offline study and weights] --> API
-    Artifact --> Worker
-```
+![System architecture showing application, decision and safety, execution, and evidence responsibilities](frontend/public/diagrams/system-architecture.svg)
 
+The scenario CLI calls the research application directly. The React console calls FastAPI, which persists jobs in PostgreSQL. An elected dispatcher claims jobs and runs the same simulator in a bounded CPU subprocess. Offline study artifacts feed the evidence views and supply approved inference weights.
 The engine advances virtual seconds through discrete events. Accepted phase ordering handles simultaneous outcomes and dispatch. Event priorities and sequence numbers make ties reproducible. The CLI and console delegate to the same policy, safety, and simulation contracts. [System overview](docs/architecture/system-overview.md) · [Virtual time contract](docs/decisions/ADR-001-simulation-model.md)
 
 ### Task execution and resource ownership
+
+![Task lifecycle from arrival through local or remote delivery and terminal outcomes](frontend/public/diagrams/execution-lifecycle.svg)
 
 1. An arrival uses an explicit assignment or receives a proposed destination and CPU tier. Safety checks action structure, locality, reachability, and representable timing.
 2. A local task joins its device's queue. A remote task uploads across its configured directional link and joins the remote queue after upload completes.
@@ -84,9 +84,11 @@ The engine advances virtual seconds through discrete events. Accepted phase orde
 
 ## DQN and action masking
 
-The arrival-stepped environment encodes **24 state features** and **9 feasibility mask entries**. The network takes the resulting **33 inputs**, passes them through **two 128-unit hidden layers**, and produces Q-values for **9 joint actions**. The action space crosses Local, Edge and Cloud with Low, Medium and High CPU tiers. Exploration, greedy inference and target selection honor the mask. An all-zero mask routes through the simulator's no-proposal rejection path.
+![DQN diagram showing 24 observations, nine mask entries, two hidden layers and nine joint actions](frontend/public/diagrams/dqn-architecture.svg)
 
-The learner uses experience replay, a target network, Huber loss, Adam and epsilon-greedy exploration on CPU. The simulation step sums terminal rewards observed before the next decision, including outcomes from earlier arrivals. For delivery, let `r = min(2, delivery latency / deadline budget)`.
+The arrival-stepped environment encodes **24 state features** and **9 feasibility mask entries**. The reference and selected EP-015 models take the resulting **33 inputs**, pass them through **two 128-unit hidden layers**, and produce Q-values for **9 joint actions**. The action space crosses Local, Edge and Cloud with Low, Medium and High CPU tiers. Exploration, greedy inference and target selection honor the mask. An all-zero mask routes through the simulator's no-proposal rejection path.
+
+Hard feasibility checks action validity and intrinsic timing. FIFO, current reservations and subsequent arrivals can still make a valid decision late. The learner uses experience replay, a target network, Huber loss, Adam and epsilon-greedy exploration on CPU. The simulation step sums terminal rewards observed before the next decision, including outcomes from earlier arrivals. For delivery, let `r = min(2, delivery latency / deadline budget)`.
 
 | Outcome | Default reward |
 | --- | --- |
@@ -108,6 +110,8 @@ Experiments pair generated workloads across all compared policies, using compute
 
 ### EP-015 held-out comparison
 
+The frozen study records **21 model fits**, **356,352 arrival steps**, **400 final paired simulations**, **40 shared workloads**, and **12,800 evaluated task instances**. Model selection used validation workloads before final held-out evaluation. The optimized DQN improved on the reference in completion and deadline misses. **Earliest delivery remains the strongest overall comparator.**
+
 Values are workload-seed block means. The accompanying study reports sample variability across five blocks and separate variation across learner seeds. Latency covers delivered tasks, and each policy may deliver a different subset.
 
 | Policy | Completion | Deadline misses | Mean latency | Mean run P95 |
@@ -123,22 +127,24 @@ Values are workload-seed block means. The accompanying study reports sample vari
 
 Energy is the sum of configured stage power in watts multiplied by observed active-stage duration in virtual seconds. The model accounts for local and remote compute, mobile upload and download, and active work spent before expiry. It reports device and total joules plus energy per submitted, completed and on-time task.
 
-The evaluation represents synthetic virtual infrastructure and static directional links. Absolute joules depend on analytical power assumptions. Idle power, shared-link contention, retransmissions, and physical telemetry are outside the measurement model. Delayed outcomes distribute reward across arrival steps, and the DQN objective omits energy. [Energy methodology](docs/decisions/ADR-012-analytical-energy-accounting.md)
+Each configured upload and download duration is propagation latency plus payload bits divided by that direction’s bandwidth in bits/s. The evaluation uses synthetic virtual infrastructure and static directional links. Virtual latency and makespan describe simulated events. Wall-clock duration measures application execution in its host environment. The study measures policy outcomes under the tested protocol, with DQN convergence and physical energy savings outside its evidence. Absolute joules depend on analytical power assumptions. Idle power, shared-link contention, retransmissions, and physical telemetry are outside the measurement model. Delayed outcomes distribute reward across arrival steps, and the DQN objective omits energy. [Energy methodology](docs/decisions/ADR-012-analytical-energy-accounting.md)
 
 ## Deployment and security
 
-```mermaid
-flowchart LR
-    Browser[Browser] --> Nginx["nginx · loopback HTTP or staged HTTPS"]
-    Nginx --> API["FastAPI · private port"]
-    API --> Worker["Serial dispatcher and time-bounded job"]
-    API --> DB[("PostgreSQL · private storage network")]
-    Migration[Alembic migration job] --> DB
-    Mount["Pinned EP-015 inventory · read-only"] --> API
-    Mount --> Worker
-```
+![Cloud deployment showing Vercel ingress, the Railway API and worker, private PostgreSQL and pinned artifact provisioning](frontend/public/diagrams/cloud-deployment.svg)
 
-Trusted-local mode assumes a trusted workstation. Hosted mode permits public access to approved evidence and requires a single operator session for submissions and experiment history. The candidate uses secure cookies, exact-origin checks on writes, ingress and queue limits, and separate operator-managed PostgreSQL storage. The simulation subprocess provides an execution time boundary and shares the API container security context. The hosted candidate remains loopback-bound. [Security](SECURITY.md) · [Deployment, backup and retention](docs/development/deployment.md) · [Accepted hosted ADR · loopback scope](docs/decisions/ADR-015-hosted-security.md)
+Vercel serves the UI and proxies same-origin API traffic to Railway using a server-only gateway credential. Railway runs the API and dispatcher, reaches PostgreSQL over a private network, and provisions the pinned EP-015 archive at startup. Visitor cookies scope access to individual runs. Operator authentication protects private history and custom submissions. ADR-016 remains Proposed pending provider acceptance. The separately supported Compose profiles are trusted-local HTTP and single-operator loopback HTTPS staging. [Security](SECURITY.md) · [Cloud operations](docs/development/cloud-deployment.md) · [Compose and recovery](docs/development/deployment.md) · [Production acceptance](docs/development/ep-020-release-acceptance.md)
+
+### Technology stack
+
+| Technology | Responsibility |
+| --- | --- |
+| Python 3.11, uv | Typed simulator and CLI, locked Linux x86-64 dependencies |
+| Gymnasium, NumPy, CPU PyTorch | Arrival-stepped environment, state encoding, offline training and checkpoint inference |
+| FastAPI, SQLAlchemy, PostgreSQL, Alembic | Versioned API, transactional admission and history, schema migrations |
+| React, TypeScript, Vite, Plotly | Research workspace, recorded replay and interactive charts |
+| Docker Compose, nginx | Local service topology and loopback TLS staging |
+| Vercel, Railway | Public HTTPS ingress and gateway, persistent simulation services |
 
 ## Verification and repository guide
 
@@ -149,7 +155,10 @@ uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
 uv run --no-sync pytest --cov=edgepilot
 npm --prefix frontend ci
+npm --prefix frontend run lint
+npm --prefix frontend run typecheck
 npm --prefix frontend test
+npm --prefix frontend run build
 bash scripts/verify-wheel.sh
 ```
 
@@ -163,8 +172,14 @@ bash scripts/verify-wheel.sh
 
 [Project status](docs/development/project-status.md) · [Engineering workflow](docs/development/workflow.md) · [Decision records](docs/decisions/) · [Changelog](CHANGELOG.md)
 
-## Roadmap and license
+## Release history
 
-The owner accepted EP-017 and ADR-015 within the verified single-operator HTTPS loopback scope and approved local preparation of the eleven-file EP-015 inventory. v1.0.0 remains a release candidate pending merge and separately authorized publication. Opening public ingress requires host-specific verification and separate approval. Future work includes real-time telemetry, dynamic networking, improved reinforcement learning policies, and physical edge-cloud orchestration with hardware validation.
+**v1.0.0** is the first stable research simulation release, pending official publication. It brings together deterministic simulation, offline policy research, and the EP-019 console. Earlier implementation and evaluation milestones are recorded in the project register. [Changelog](CHANGELOG.md) · [v1.0.0 release notes](release/v1.0.0.md) · [Milestone register](docs/development/project-status.md)
 
-Released under the [MIT License](LICENSE).
+## Roadmap
+
+Proposed work starts with hardware adapters and measured Raspberry Pi experiments, then adds telemetry-driven decisions and multi-node orchestration. The deterministic simulator remains independently runnable for regression and policy verification. [Development phases](ROADMAP.md)
+
+## Contributing, license and citation
+
+Use the engineering workflow for focused changes, deterministic regressions and review. The source code is licensed under MIT. Research work should cite the software revision and the EP-015 study where relevant, including the scenario configuration, workload and learner seeds, and model identity. [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE) · [Citation metadata](CITATION.cff)

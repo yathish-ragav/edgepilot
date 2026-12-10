@@ -101,3 +101,5 @@ The owner approved local preparation of the eleven-file inventory. After separat
 ## Release gate
 
 Run `bash scripts/verify-wheel.sh`, GitHub CI, both Compose profiles, browser tests, a hosted restore drill, and confirm that deployment fits the accepted scope of ADR-015. Seek separate approval of the internet-facing deployment after its operational checks. Record exact source revision, image digests, manifest pin, TLS configuration, and backup verification. Track source merge, release publication, and public deployment as separate gates.
+
+For the public provider topology, consult the [cloud deployment runbook](cloud-deployment.md) and [EP-020 acceptance record](ep-020-release-acceptance.md). The release and cloud acceptance gates are tracked independently.

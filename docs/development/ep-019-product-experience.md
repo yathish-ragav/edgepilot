@@ -82,3 +82,5 @@ GitHub Copilot returned **APPROVE WITH MINOR COMMENTS**, with zero release-block
 The delivery pass passed 12 frontend unit tests, seven Chromium console checks against a fresh isolated PostgreSQL instance, frontend lint, TypeScript, the production build, Ruff lint and format checks, and Git whitespace checks. The empty-artifact browser case was covered during the previous pass. All 11 local EP-015 files and the release archive matched their pinned digests. Dependency manifests and lockfiles remained unchanged.
 
 The accepted limitations include selective route splitting and a one-off local replay timing observation without retained raw timing output. Screen-reader testing and cross-browser visual review remain open. Production timing and provider acceptance remain release gates. ADR-016 remains Proposed and v1.0.0 remains unpublished.
+
+PR #17 merged at `45378a9`. Subsequent public checks and owner-reported production observations are recorded in [EP-020 release acceptance](ep-020-release-acceptance.md).

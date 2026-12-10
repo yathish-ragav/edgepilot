@@ -28,8 +28,9 @@ The project aims to build a reproducible edge-cloud simulator and compare learne
 | EP-016 | Delivered in PR #13 at `5e2ed1c` | Versioned API, durable execution history, reconstructed replay, research archive, architecture workspace, and local React research console. |
 | EP-017 | Delivered in PR #14 at `f0f3f10` | Loopback hosted access control and verified release preparation. Internet ingress and v1.0.0 publication require separate approval. |
 | Cloud deployment | PR #15 and PR #16 merged. | The owner reported successful production baseline and optimized DQN simulations after the Railway build fix. Full provider acceptance for ADR-016 is pending. |
-| EP-019 | Owner-approved for branch delivery after independent review. Production acceptance remains open. | Public walkthrough, replay, visitor-owned export and research evidence verified locally. Final Overview Lighthouse performance scored 100 desktop and 99 mobile, with accessibility 100 in both profiles. [Implementation and verification](ep-019-product-experience.md) |
-| Later milestones | Proposed | Dynamic networking, live telemetry, and physical orchestration. |
+| EP-019 | Merged in PR #17 at `45378a9`. Full provider acceptance remains open. | Public walkthrough, replay, visitor-owned export and research evidence verified locally. Local laboratory Overview Lighthouse performance scored 100 desktop and 99 mobile, with accessibility 100 in both profiles. [Implementation and verification](ep-019-product-experience.md) |
+| EP-020 | Independent review complete | Copilot returned **APPROVE WITH MINOR COMMENTS**, with zero documentation delivery blockers. The final pass corrected EP-015 arrival-step terminology and clarified candidate wheel provenance. Publication requires a freshly built and verified wheel from the exact final tag and owner authorization. [Acceptance record](ep-020-release-acceptance.md) |
+| Later milestones | Proposed | [Hardware integration, real-time intelligence and distributed orchestration](../../ROADMAP.md). |
 
 EP-017 was delivered in PR #14 at `f0f3f10e118fbdd83b6bd7632ebaa755604c9e03`. Cloud deployment support was merged in PR #15 at `059c162`.
 
@@ -67,7 +68,7 @@ EP-017 was delivered in PR #14 at `f0f3f10e118fbdd83b6bd7632ebaa755604c9e03`. Cl
 | [ADR-013](../decisions/ADR-013-console-modular-monolith.md) | Accepted within the verified EP-016 trusted-local, single-API, single-operator scope. |
 | [ADR-014](../decisions/ADR-014-console-postgresql.md) | Accepted within the verified EP-016 trusted-local, single-API, single-operator scope. |
 | [ADR-015](../decisions/ADR-015-hosted-security.md) | Accepted within the verified EP-017 single-operator, hosted-security, and loopback-staging scope. |
-| [ADR-016](../decisions/ADR-016-cloud-demo.md) | Proposed for owner review. Cloud candidate verified locally. |
+| [ADR-016](../decisions/ADR-016-cloud-demo.md) | Proposed. Public behavior sampled live and provider sign-off outstanding. [EP-020 acceptance](ep-020-release-acceptance.md). |
 
 ## Validation and review
 

@@ -19,12 +19,12 @@
   </g>
   <g font-family="system-ui,sans-serif" text-anchor="middle" fill="#f6eddd" font-size="17" font-weight="600">
     <text x="100" y="83">Browser</text><text x="363" y="83">Vercel</text><text x="642" y="83">Railway FastAPI</text>
-    <text x="112" y="240">PostgreSQL</text><text x="363" y="240">Private Vercel Blob</text><text x="642" y="240">Elected dispatcher</text><text x="823" y="240">CPU subprocess</text>
+    <text x="112" y="240">PostgreSQL</text><text x="363" y="240">Private archive</text><text x="642" y="240">Dispatcher</text><text x="823" y="240">CPU worker</text>
   </g>
   <g font-family="system-ui,sans-serif" text-anchor="middle" fill="#c8c7b7" font-size="12">
-    <text x="100" y="106">Research console</text><text x="363" y="106">Static build + Node gateway</text><text x="642" y="106">Application API</text>
-    <text x="112" y="261">Railway private network</text><text x="363" y="261">Pinned EP-015 archive</text><text x="642" y="261">Claims and stores runs</text><text x="823" y="261">Bounded execution</text>
+    <text x="100" y="106">Research console</text><text x="363" y="106">Static UI + Node gateway</text><text x="642" y="106">Application API</text>
+    <text x="112" y="261">Railway private network</text><text x="363" y="261">Vercel Blob · pinned EP-015</text><text x="642" y="261">Claims and stores runs</text><text x="823" y="261">Bounded execution</text>
     <text x="225" y="67">Same-origin</text><text x="225" y="81">HTTPS</text><text x="499" y="67">Authenticated</text><text x="499" y="81">HTTPS</text>
-    <text x="428" y="172">Verified at startup</text><text x="360" y="338">Private connection</text>
+    <text x="428" y="172">Verified at startup</text><text x="360" y="338">Private database · API and dispatcher</text>
   </g>
 </svg>
