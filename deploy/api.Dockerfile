@@ -8,6 +8,8 @@ RUN --mount=type=cache,id=edgepilot-uv,target=/root/.cache/uv uv sync --locked -
 COPY src ./src
 COPY alembic.ini ./
 COPY migrations ./migrations
+COPY release/ep-015-manifest.json ./release/ep-015-manifest.json
+COPY scripts/cloud-artifacts.py ./scripts/cloud-artifacts.py
 RUN --mount=type=cache,id=edgepilot-uv,target=/root/.cache/uv uv sync --locked --no-dev --group console && useradd --system --uid 10001 console
 USER console
 CMD ["uvicorn", "edgepilot.console.api:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log", "--limit-concurrency", "64"]

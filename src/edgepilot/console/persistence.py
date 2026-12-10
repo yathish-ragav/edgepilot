@@ -1,18 +1,32 @@
 """Transactional PostgreSQL run storage."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, Index, String, create_engine, func, select, text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Index,
+    String,
+    create_engine,
+    delete,
+    func,
+    select,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import URL
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from edgepilot.console.schemas import RunInfo
 
-SCHEMA_REVISION = "0001_console_runs"
+SCHEMA_REVISION = "0002_demo_ownership"
 WORKER_LOCK = 613016
 SUBMISSION_LOCK = 613017
+DEMO_HOURLY = 24
+VISITOR_HOURLY = 3
+DEMO_RETENTION = timedelta(hours=24)
+CLOUD_PRIVATE_LIMIT = 500
 
 
 def now() -> datetime:
@@ -31,9 +45,11 @@ class Run(Base):
         CheckConstraint("(status = 'failed') = (error IS NOT NULL)", name="run_error"),
         Index("console_runs_history", "created_at", "id"),
         Index("console_runs_queue", "status", "created_at", "id"),
+        Index("console_runs_visitor_created", "visitor", "created_at"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    visitor: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(12))
     policy: Mapped[str] = mapped_column(String(24))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -54,10 +70,25 @@ class QueueFull(Exception):
     pass
 
 
+class SubmissionLimited(Exception):
+    pass
+
+
+def purge_demo(session: Session) -> None:
+    session.execute(
+        delete(Run).where(
+            Run.visitor.is_not(None),
+            Run.created_at <= now() - DEMO_RETENTION,
+            Run.status != "running",
+        )
+    )
+
+
 class Store:
     def __init__(self, url: URL) -> None:
         self.engine = create_engine(
             url,
+            hide_parameters=True,
             pool_pre_ping=True,
             pool_size=6,
             max_overflow=2,
@@ -73,17 +104,38 @@ class Store:
             )
 
     def submit(
-        self, policy: str, configuration: dict, scenario: dict, provenance: dict, maximum: int
+        self,
+        policy: str,
+        configuration: dict,
+        scenario: dict,
+        provenance: dict,
+        maximum: int,
+        *,
+        visitor: str | None = None,
+        cloud: bool = False,
     ) -> RunInfo:
         with self.session.begin() as session:
             session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SUBMISSION_LOCK})
-            active = session.scalar(
-                select(func.count()).select_from(Run).where(Run.status.in_(("queued", "running")))
-            )
+            count = select(func.count()).select_from(Run)
+            inflight = Run.status.in_(("queued", "running"))
+            active = session.scalar(count.where(inflight))
+            if visitor is not None:
+                recent = count.where(Run.created_at > now() - timedelta(hours=1))
+                if (
+                    session.scalar(recent.where(Run.visitor.is_not(None))) >= DEMO_HOURLY
+                    or session.scalar(recent.where(Run.visitor == visitor)) >= VISITOR_HOURLY
+                    or session.scalar(count.where(inflight, Run.visitor == visitor))
+                ):
+                    raise SubmissionLimited
+            elif (
+                cloud and session.scalar(count.where(Run.visitor.is_(None))) >= CLOUD_PRIVATE_LIMIT
+            ):
+                raise SubmissionLimited
             if active >= maximum:
                 raise QueueFull
             row = Run(
                 status="queued",
+                visitor=visitor,
                 policy=policy,
                 configuration=configuration,
                 scenario=scenario,
@@ -97,12 +149,16 @@ class Store:
         with self.session() as session:
             rows = session.scalars(
                 select(Run)
+                .where(Run.visitor.is_(None))
                 .order_by(Run.created_at.desc(), Run.id.desc())
                 .limit(limit)
                 .offset(offset)
             )
             return [row.info() for row in rows]
 
-    def get(self, run_id: UUID) -> Run | None:
+    def get(self, run_id: UUID, *, visitor: str | None = None) -> Run | None:
         with self.session() as session:
-            return session.get(Run, run_id)
+            query = select(Run).where(Run.id == run_id, Run.visitor == visitor)
+            if visitor is not None:
+                query = query.where(Run.created_at > now() - DEMO_RETENTION)
+            return session.scalar(query)

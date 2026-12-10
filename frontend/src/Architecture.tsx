@@ -26,6 +26,7 @@ const decisions = [
   ['013','Console modular monolith','Accepted · EP-016 scope','Trusted-local, single-API, single-operator console with time-bounded subprocesses.'],
   ['014','Console PostgreSQL persistence','Accepted · EP-016 scope','PostgreSQL lifecycle, migration and recovery for the trusted-local, single-API, single-operator console.'],
   ['015','Hosted console access and release evidence','Accepted · EP-017 loopback scope','Single-operator HTTPS staging, revocable sessions and verified research artifacts. Public ingress requires separate approval.'],
+  ['016','Cloud deployment and anonymous preset simulations','Proposed','Same-origin gateway, bounded visitor-owned runs, verified startup evidence and one elected dispatcher.'],
 ] as const
 export function ArchitectureStrip() {
   return <section className="architecture-strip" aria-label="Architecture summary"><header><div><span className="eyebrow">System design</span><h2>Engineering architecture</h2><p>One shared research engine, bounded application execution and durable experiment evidence.</p></div><a className="text-button" href="#architecture">Explore all {decisions.length} decisions <ArrowUpRight size={14}/></a></header><div className="architecture-strip-grid">{layers.map(({title,tech,route,icon:Icon},index)=><a key={title} href={`#${route}`}><span className="layer-number">{String(index+1).padStart(2,'0')}</span><Icon size={20} aria-hidden="true"/><strong>{title}</strong><small>{tech}</small><ArrowUpRight size={13}/></a>)}</div></section>

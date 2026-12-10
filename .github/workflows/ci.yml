@@ -86,9 +86,11 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: uv sync --locked --all-groups
-      - run: uv run --no-sync alembic upgrade head
+      - name: Migrate PostgreSQL with the Railway entry point
+        run: uv run --no-sync python scripts/cloud-artifacts.py migrate
       - run: uv run --no-sync alembic check
-      - run: uv run --no-sync pytest tests/console
+      - name: Console and cloud regressions without private evidence
+        run: uv run --no-sync pytest -rs tests/console
       - run: npm ci
         working-directory: frontend
       - run: |
@@ -98,6 +100,21 @@ jobs:
           npm run build
           npx playwright install --with-deps chromium
         working-directory: frontend
+      - name: Reject preview API access without contacting Railway
+        working-directory: frontend
+        env:
+          VERCEL_ENV: preview
+        run: |
+          node --experimental-strip-types --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import gateway from './api/proxy.ts'
+
+          globalThis.fetch = () => assert.fail('Preview contacted the upstream API')
+          const response = await gateway.fetch(new Request('https://preview.example.test/api/v1/session'))
+          assert.equal(response.status, 503)
+          assert.match(response.headers.get('cache-control'), /no-store/)
+          JS
+
       - name: Browser smoke test against the production build
         run: |
           uv run --no-sync uvicorn edgepilot.console.api:create_app --factory --port 8000 &

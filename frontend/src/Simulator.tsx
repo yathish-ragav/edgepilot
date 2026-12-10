@@ -16,12 +16,13 @@ const policyDescriptions: Record<string, string> = {
   optimized_dqn: 'Use the trusted validation-selected checkpoint to select a destination and CPU tier.',
 }
 
-export function Simulator({ onRun, onValidate, preview }: {
+export function Simulator({ onRun, onValidate, preview, demo }: {
   onRun: (id: string) => void
   onValidate: (scenario: Scenario | undefined) => void
   preview?: Scenario
+  demo: boolean
 }) {
-  const policies = useResource<Policy[]>('/policies')
+  const policies = useResource<Policy[]>(demo ? '/demo/policies' : '/policies')
   const [mode, setMode] = useState<'generated' | 'json'>('generated')
   const [workload, setWorkload] = useState('mixed')
   const [conditions, setConditions] = useState('balanced')
@@ -61,11 +62,11 @@ export function Simulator({ onRun, onValidate, preview }: {
         source: mode === 'json' ? JSON.parse(source) : { workload, conditions, seed: Number(seed), task_count: Number(taskCount) },
       }
       if (validate) {
-        const effective = await post<{ scenario: Scenario }>('/scenarios/validate', request)
+        const effective = await post<{ scenario: Scenario }>(demo ? '/demo/validate' : '/scenarios/validate', request)
         onValidate(effective.scenario)
         setNotice(`Scenario validated. ${effective.scenario.tasks.length} tasks across ${effective.scenario.destinations.length} configured destinations.`)
       } else {
-        const run = await post<Run>('/runs', request)
+        const run = await post<Run>(demo ? '/demo/runs' : '/runs', request)
         onRun(run.id)
       }
     } catch (failure) {
@@ -76,13 +77,13 @@ export function Simulator({ onRun, onValidate, preview }: {
   }
 
   const selectedPolicy = policies?.data?.find(item => item.name === policy)
-  return <div className="split lab-split"><Panel title="Scenario configuration" subtitle="Generate a repeatable workload or edit the full v2 research scenario.">
+  return <div className="split lab-split"><Panel title="Scenario configuration" subtitle={demo ? "Run a seeded workload with up to 32 tasks. Results are available in this browser for 24 hours." : "Generate a repeatable workload or edit the full v2 research scenario."}>
     <form className="form" onSubmit={submit} onChange={invalidate}>
       <fieldset className="lab-fields" disabled={busy}><legend>Workload and policy</legend>
-      <div className="switcher" aria-label="Scenario source">
+      {!demo && <div className="switcher" aria-label="Scenario source">
         <button type="button" aria-pressed={mode === 'generated'} onClick={() => changeMode('generated')}><Play size={15} /> Seeded workload</button>
         <button type="button" aria-pressed={mode === 'json'} onClick={() => changeMode('json')}><Code2 size={16} /> Custom JSON</button>
-      </div>
+      </div>}
       {mode === 'generated' ? <div className="form-grid">
         <div className="field"><label htmlFor="workload-profile">Workload profile</label><select id="workload-profile" value={workload} onChange={event => setWorkload(event.target.value)}>
           <option value="mixed">Mixed</option><option value="compute-heavy">Compute-heavy</option>
@@ -92,7 +93,7 @@ export function Simulator({ onRun, onValidate, preview }: {
           <option value="balanced">Balanced</option><option value="constrained">Constrained</option>
         </select></div>
         <label>Workload seed<input type="number" required min={0} max={4294967295} value={seed} onChange={event => setSeed(event.target.value)} /></label>
-        <label>Tasks<input type="number" required min={1} max={256} value={taskCount} onChange={event => setTaskCount(event.target.value)} /></label>
+        <label>Tasks<input type="number" required min={1} max={demo ? 32 : 256} value={taskCount} onChange={event => setTaskCount(event.target.value)} /></label>
       </div> : <label>Research scenario JSON<textarea rows={16} spellCheck={false} value={source}
         onChange={event => setSource(event.target.value)} required />
         <small>Configure destinations, directional links, tasks, and explicit tiers. For a policy-selected workload, remove each task’s destination and tier.</small>

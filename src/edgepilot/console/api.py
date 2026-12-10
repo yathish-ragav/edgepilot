@@ -1,6 +1,8 @@
 """Versioned HTTP routes for the local research console."""
 
 import logging
+import secrets
+from asyncio import get_running_loop, timeout_at
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -8,7 +10,7 @@ from threading import Event, Thread
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -20,8 +22,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from edgepilot.console import artifacts
 from edgepilot.console.application import policies, prepare, provenance
 from edgepilot.console.config import Settings
-from edgepilot.console.persistence import QueueFull, Run, Store
+from edgepilot.console.persistence import QueueFull, Run, Store, SubmissionLimited
 from edgepilot.console.schemas import (
+    DemoRequest,
     EffectiveScenario,
     ErrorEnvelope,
     ErrorInfo,
@@ -31,11 +34,22 @@ from edgepilot.console.schemas import (
     RunRequest,
     RunResult,
 )
-from edgepilot.console.security import COOKIE, SESSION_SECONDS, HostedBoundary, Sessions
+from edgepilot.console.security import (
+    COOKIE,
+    DEMO_COOKIE,
+    DEMO_PATH,
+    DEMO_SESSION_SECONDS,
+    PROBE_PATH,
+    SESSION_SECONDS,
+    HostedBoundary,
+    Sessions,
+    visitor_digest,
+)
 from edgepilot.console.worker import dispatch
 
 LOGGER = logging.getLogger(__name__)
 BODY_LIMIT = 256 * 1024
+DEMO_BODY_LIMIT = 2048
 ARTIFACT_ERRORS = (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError)
 
 
@@ -59,19 +73,28 @@ class LimitInput:
             await self.app(scope, receive, send)
             return
         request = Request(scope, receive)
+        limit = DEMO_BODY_LIMIT if scope["path"].startswith(f"{DEMO_PATH}/") else BODY_LIMIT
         if request.headers.get("content-type", "").partition(";")[0].strip().lower() != (
             "application/json"
         ):
             error = Problem(415, "unsupported_media_type", "Expected application/json.")
         else:
             body = bytearray()
+            deadline = get_running_loop().time() + 5
             while True:
-                message = await receive()
+                try:
+                    async with timeout_at(deadline):
+                        message = await receive()
+                except TimeoutError:
+                    error = Problem(408, "request_timeout", "Request body timed out.")
+                    break
                 if message["type"] == "http.disconnect":
                     return
                 chunk = message.get("body", b"")
-                if len(body) + len(chunk) > BODY_LIMIT:
-                    error = Problem(413, "request_too_large", "Request exceeds 256 KiB.")
+                if len(body) + len(chunk) > limit:
+                    error = Problem(
+                        413, "request_too_large", f"Request exceeds {limit // 1024} KiB."
+                    )
                     break
                 body.extend(chunk)
                 if not message.get("more_body", False):
@@ -104,10 +127,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings = replace(settings, reference=None, optimized=None)
     pins: dict[str, str] | None = None
     benchmark: dict | None = None
+    demo_policies: tuple[PolicyInfo, ...] = ()
     models: dict[str, artifacts.ModelIdentity] = {}
 
     def load_artifacts() -> None:
-        nonlocal benchmark, models, pins, settings
+        nonlocal benchmark, models, pins, settings, demo_policies
         if settings.artifacts and (not sessions or settings.manifest_sha256):
             try:
                 if settings.manifest_sha256:
@@ -125,10 +149,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     settings = replace(settings, **approved)
             except ARTIFACT_ERRORS:
                 LOGGER.warning("Configured EP-015 artifact set is unavailable or invalid")
+        if settings.demo:
+            if not (benchmark and settings.reference and settings.optimized):
+                raise RuntimeError(
+                    "Cloud demo requires the approved benchmark and both checkpoints"
+                )
+            demo_policies = tuple(
+                policy for policy in policies(settings) if policy.name != "explicit"
+            )
+            if not all(policy.available for policy in demo_policies):
+                raise RuntimeError("Cloud demo checkpoint verification failed")
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await run_in_threadpool(load_artifacts)
+        if settings.demo:
+            try:
+                migrated = await run_in_threadpool(store.ready)
+            except SQLAlchemyError:
+                migrated = False
+            if not migrated:
+                raise RuntimeError("Cloud database migration or connectivity check failed")
         stop = Event()
         worker = Thread(target=dispatch, args=(store, settings, stop, worker_ready), daemon=True)
         worker.start()
@@ -147,14 +188,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.add_middleware(LimitInput)
     if sessions:
-        app.add_middleware(HostedBoundary, sessions=sessions)
+        app.add_middleware(
+            HostedBoundary, sessions=sessions, gateway_secret=settings.gateway_secret
+        )
+
+    def session_payload(operator: bool) -> dict:
+        data = {"mode": settings.mode, "operator": operator}
+        if settings.demo:
+            data["demo"] = True
+        return data
 
     @app.get("/api/v1/session")
     def session(request: Request) -> dict:
-        return {
-            "mode": settings.mode,
-            "operator": sessions is None or sessions.authorized(request.cookies.get(COOKIE)),
-        }
+        return session_payload(sessions is None or sessions.authorized(request.cookies.get(COOKIE)))
 
     if sessions:
 
@@ -165,7 +211,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if status == 429:
                     raise Problem(429, "login_rate_limited", "Wait before trying again.")
                 raise Problem(401, "invalid_credentials", "Incorrect operator credential.")
-            response = JSONResponse({"mode": "hosted", "operator": True})
+            response = JSONResponse(session_payload(True))
             response.set_cookie(
                 COOKIE,
                 token,
@@ -179,7 +225,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         @app.post("/api/v1/session/logout")
         def logout(request: Request) -> JSONResponse:
             sessions.logout(request.cookies[COOKIE])
-            response = JSONResponse({"mode": "hosted", "operator": False})
+            response = JSONResponse(session_payload(False))
             response.delete_cookie(COOKIE, httponly=True, secure=True, samesite="strict")
             return response
 
@@ -210,6 +256,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    if settings.demo:
+
+        @app.get(PROBE_PATH)
+        def deployment_ready() -> dict[str, str]:
+            # Railway switches traffic before stopping the incumbent lock holder.
+            # The lifespan has already verified schema and evidence.
+            return {"status": "ready"}
+
     @app.get("/api/v1/readiness")
     def readiness() -> dict[str, str]:
         if not store.ready() or not worker_ready.is_set():
@@ -230,12 +284,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def validate(payload: RunRequest, request: Request) -> EffectiveScenario:
         return effective(payload, request)
 
-    @app.post("/api/v1/runs", status_code=202)
-    def submit(payload: RunRequest, request: Request) -> RunInfo:
+    def enqueue(payload: RunRequest, request: Request, visitor: str | None = None) -> RunInfo:
         scenario = effective(payload, request)
         if not worker_ready.is_set():
             raise Problem(503, "not_ready", "Dispatcher is unavailable.")
-        selected = next(policy for policy in policies(settings) if policy.name == payload.policy)
+        offered = demo_policies if visitor is not None else policies(settings)
+        selected = next(policy for policy in offered if policy.name == payload.policy)
         if not selected.available:
             raise Problem(409, "policy_unavailable", selected.reason or "Policy is unavailable.")
         config = selected.configuration
@@ -248,11 +302,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 scenario.scenario.model_dump(mode="json", exclude_none=True),
                 provenance(scenario),
                 settings.max_active,
+                visitor=visitor,
+                cloud=settings.demo,
             )
         except QueueFull as error:
             raise Problem(
                 429, "queue_full", "Active run limit reached. Try again later."
             ) from error
+
+        except SubmissionLimited as error:
+            message = (
+                "Demo submission limit reached. Try again later."
+                if visitor is not None
+                else "Private history capacity reached."
+            )
+            raise Problem(429, "submission_limit", message) from error
+
+    @app.post("/api/v1/runs", status_code=202)
+    def submit(payload: RunRequest, request: Request) -> RunInfo:
+        return enqueue(payload, request)
 
     @app.get("/api/v1/runs")
     def history(
@@ -261,15 +329,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> list[RunInfo]:
         return store.history(limit, offset)
 
-    def find(run_id: UUID) -> Run:
-        row = store.get(run_id)
+    def find(run_id: UUID, visitor: str | None = None) -> Run:
+        row = store.get(run_id, visitor=visitor)
         if row is None:
             raise Problem(404, "run_not_found", "Run was not found.")
         return row
 
-    @app.get("/api/v1/runs/{run_id}")
-    def status(run_id: UUID) -> RunDetail:
-        row = find(run_id)
+    def detail(row: Run) -> RunDetail:
         return RunDetail(
             run=row.info(),
             scenario=row.scenario,
@@ -277,9 +343,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             provenance=row.provenance,
         )
 
-    @app.get("/api/v1/runs/{run_id}/result")
-    def result(run_id: UUID) -> RunResult:
-        row = find(run_id)
+    def completed(row: Run) -> RunResult:
         if row.result is None:
             raise Problem(409, "result_unavailable", f"Run status is {row.status}.")
         return RunResult(
@@ -288,6 +352,57 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             provenance=row.provenance,
             **row.result,
         )
+
+    @app.get("/api/v1/runs/{run_id}")
+    def status(run_id: UUID) -> RunDetail:
+        return detail(find(run_id))
+
+    @app.get("/api/v1/runs/{run_id}/result")
+    def result(run_id: UUID) -> RunResult:
+        return completed(find(run_id))
+
+    if settings.demo:
+
+        @app.get(f"{DEMO_PATH}/policies")
+        def list_demo_policies() -> tuple[PolicyInfo, ...]:
+            return demo_policies
+
+        @app.post(f"{DEMO_PATH}/validate", response_model_exclude_none=True)
+        def validate_demo(payload: DemoRequest, request: Request) -> EffectiveScenario:
+            return effective(payload, request)
+
+        @app.post(f"{DEMO_PATH}/runs", status_code=202)
+        def submit_demo(payload: DemoRequest, request: Request, response: Response) -> RunInfo:
+            token = request.cookies.get(DEMO_COOKIE)
+            digest = visitor_digest(token)
+            if digest is None:
+                token = secrets.token_urlsafe(32)
+                digest = visitor_digest(token)
+            assert digest is not None and token is not None
+            info = enqueue(payload, request, digest)
+            response.set_cookie(
+                DEMO_COOKIE,
+                token,
+                max_age=DEMO_SESSION_SECONDS,
+                httponly=True,
+                secure=True,
+                samesite="strict",
+            )
+            return info
+
+        def owned(run_id: UUID, request: Request) -> Run:
+            digest = visitor_digest(request.cookies.get(DEMO_COOKIE))
+            if digest is None:
+                raise Problem(404, "run_not_found", "Run was not found.")
+            return find(run_id, digest)
+
+        @app.get(f"{DEMO_PATH}/runs/{{run_id}}")
+        def demo_status(run_id: UUID, request: Request) -> RunDetail:
+            return detail(owned(run_id, request))
+
+        @app.get(f"{DEMO_PATH}/runs/{{run_id}}/result")
+        def demo_result(run_id: UUID, request: Request) -> RunResult:
+            return completed(owned(run_id, request))
 
     @app.get("/api/v1/artifacts/benchmark")
     def benchmark_artifact() -> dict:
