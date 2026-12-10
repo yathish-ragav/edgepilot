@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 223" role="img" aria-labelledby="title desc">
+<title id="title">Reference DQN architecture</title><desc id="desc">33 inputs → 128 units → 128 units → 9 Q-values → Greedy action. Reference checkpoint dimensions shown. Training configurations are checkpoint-specific.</desc>
+<defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5.5" refY="3" orient="auto"><path d="m1 1 4 2-4 2" fill="none" stroke="#ddba80"/></marker></defs>
+<rect width="960" height="223" rx="16" fill="#181b16"/>
+<g font-family="Inter,system-ui,sans-serif">
+<text x="32" y="37" fill="#f6eddd" font-size="21" font-weight="600">Reference DQN architecture</text>
+<text x="32" y="60" fill="#b4b5a6" font-size="13">33 network inputs · destination and CPU tier action slots</text>
+<rect x="32" y="83" width="154.2" height="82" rx="10" fill="#262b23" stroke="#646958"/>
+<text x="109.1" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">33 inputs</text>
+<text x="109.1" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">24 state features</text>
+<text x="109.1" y="150" fill="#c8c7b7" font-size="11.5" text-anchor="middle">9 action mask entries</text>
+<path d="M189.2 124h18" fill="none" stroke="#ddba80" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="211.2" y="83" width="154.2" height="82" rx="10" fill="#262b23" stroke="#646958"/>
+<text x="288.3" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">128 units</text>
+<text x="288.3" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Dense + ReLU</text>
+<path d="M368.4 124h18" fill="none" stroke="#ddba80" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="390.4" y="83" width="154.2" height="82" rx="10" fill="#262b23" stroke="#646958"/>
+<text x="467.5" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">128 units</text>
+<text x="467.5" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Dense + ReLU</text>
+<path d="M547.6 124h18" fill="none" stroke="#ddba80" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="569.6" y="83" width="154.2" height="82" rx="10" fill="#262b23" stroke="#646958"/>
+<text x="646.7" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">9 Q-values</text>
+<text x="646.7" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Local, edge, cloud</text>
+<text x="646.7" y="150" fill="#c8c7b7" font-size="11.5" text-anchor="middle">× 25%, 50%, 75%</text>
+<path d="M726.8 124h18" fill="none" stroke="#ddba80" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="748.8" y="83" width="154.2" height="82" rx="10" fill="#262b23" stroke="#646958"/>
+<text x="825.9" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">Greedy action</text>
+<text x="825.9" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Mask hard-invalid slots</text>
+<text x="825.9" y="150" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Reject if none are valid</text>
+<text x="32" y="194" fill="#c8c7b7" font-size="13">Reference checkpoint dimensions shown. Training configurations are checkpoint-specific.</text>
+</g></svg>

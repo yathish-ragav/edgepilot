@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 223" role="img" aria-labelledby="title desc">
+<title id="title">Task execution lifecycle</title><desc id="desc">Arrival → Upload → Wait → Compute → Download → Delivery. Local tasks skip both transfers. Rejection and expiry can end the lifecycle earlier.</desc>
+<defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5.5" refY="3" orient="auto"><path d="m1 1 4 2-4 2" fill="none" stroke="#ddba80"/></marker></defs>
+<rect width="960" height="223" rx="16" fill="#181b16"/>
+<g font-family="Inter,system-ui,sans-serif">
+<text x="32" y="37" fill="#f6eddd" font-size="21" font-weight="600">Task execution lifecycle</text>
+<text x="32" y="60" fill="#b4b5a6" font-size="13">Successful remote path · virtual seconds</text>
+<rect x="32" y="83" width="124.333" height="82" rx="10" fill="#262b23" stroke="#646958"/>
+<text x="94.1667" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">Arrival</text>
+<text x="94.1667" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Select and validate</text>
+<text x="94.1667" y="150" fill="#c8c7b7" font-size="11.5" text-anchor="middle">the policy action</text>
+<path d="M159.333 124h18" fill="none" stroke="#ddba80" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="181.333" y="83" width="124.333" height="82" rx="10" fill="#262b23" stroke="#646958"/>
+<text x="243.5" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">Upload</text>
+<text x="243.5" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Device to the assigned</text>
+<text x="243.5" y="150" fill="#c8c7b7" font-size="11.5" text-anchor="middle">edge or cloud node</text>
+<path d="M308.667 124h18" fill="none" stroke="#ddba80" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="330.667" y="83" width="124.333" height="82" rx="10" fill="#262b23" stroke="#646958"/>
+<text x="392.833" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">Wait</text>
+<text x="392.833" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">FIFO queue</text>
+<path d="M458 124h18" fill="none" stroke="#ddba80" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="480" y="83" width="124.333" height="82" rx="10" fill="#262b23" stroke="#646958"/>
+<text x="542.167" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">Compute</text>
+<text x="542.167" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Reserve the CPU tier</text>
+<text x="542.167" y="150" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Compute, then release</text>
+<path d="M607.333 124h18" fill="none" stroke="#ddba80" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="629.333" y="83" width="124.333" height="82" rx="10" fill="#262b23" stroke="#646958"/>
+<text x="691.5" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">Download</text>
+<text x="691.5" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Return to device</text>
+<path d="M756.667 124h18" fill="none" stroke="#ddba80" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="778.667" y="83" width="124.333" height="82" rx="10" fill="#262b23" stroke="#646958"/>
+<text x="840.833" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">Delivery</text>
+<text x="840.833" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Terminal snapshot</text>
+<text x="840.833" y="150" fill="#c8c7b7" font-size="11.5" text-anchor="middle">and outcome</text>
+<text x="32" y="194" fill="#c8c7b7" font-size="13">Local tasks skip both transfers. Rejection and expiry can end the lifecycle earlier.</text>
+</g></svg>

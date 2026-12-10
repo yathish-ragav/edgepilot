@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 355" role="img" aria-labelledby="title desc">
+  <title id="title">EdgePilot public demo deployment</title>
+  <desc id="desc">Vercel gateway links the browser to Railway FastAPI. Railway uses a private PostgreSQL database and reads the verified EP-015 archive from private Vercel Blob at startup.</desc>
+  <defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="m1 1 5 2.5L1 6" fill="none" stroke="#ddba80"/></marker></defs>
+  <rect width="920" height="355" rx="16" fill="#181b16"/>
+  <g fill="#262b23" stroke="#646958">
+    <rect x="23" y="49" width="154" height="81" rx="11"/>
+    <rect x="277" y="49" width="172" height="81" rx="11"/>
+    <rect x="551" y="49" width="182" height="81" rx="11"/>
+    <rect x="751" y="211" width="145" height="74" rx="11"/>
+    <rect x="23" y="211" width="178" height="74" rx="11"/>
+    <rect x="277" y="211" width="172" height="74" rx="11"/>
+    <rect x="551" y="211" width="182" height="74" rx="11"/>
+  </g>
+  <g fill="none" stroke="#ddba80" stroke-width="1.6" marker-end="url(#arrow)">
+    <path d="M177 90h95"/><path d="M449 90h97"/><path d="M642 130v76"/>
+    <path d="M449 248h56V146Q505 113 546 113"/><path d="M733 248h13"/>
+    <path d="M642 285v31H112v-26"/>
+  </g>
+  <g font-family="system-ui,sans-serif" text-anchor="middle" fill="#f6eddd" font-size="17" font-weight="600">
+    <text x="100" y="83">Browser</text><text x="363" y="83">Vercel</text><text x="642" y="83">Railway FastAPI</text>
+    <text x="112" y="240">PostgreSQL</text><text x="363" y="240">Private Vercel Blob</text><text x="642" y="240">Elected dispatcher</text><text x="823" y="240">CPU subprocess</text>
+  </g>
+  <g font-family="system-ui,sans-serif" text-anchor="middle" fill="#c8c7b7" font-size="12">
+    <text x="100" y="106">Research console</text><text x="363" y="106">Static build + Node gateway</text><text x="642" y="106">Application API</text>
+    <text x="112" y="261">Railway private network</text><text x="363" y="261">Pinned EP-015 archive</text><text x="642" y="261">Claims and stores runs</text><text x="823" y="261">Bounded execution</text>
+    <text x="225" y="67">Same-origin</text><text x="225" y="81">HTTPS</text><text x="499" y="67">Authenticated</text><text x="499" y="81">HTTPS</text>
+    <text x="428" y="172">Verified at startup</text><text x="360" y="338">Private connection</text>
+  </g>
+</svg>

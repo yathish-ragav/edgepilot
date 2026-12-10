@@ -1,123 +1,50 @@
-import { useState } from 'react'
-import { ArrowUpRight } from 'lucide-react'
-import { number, percent, policyNames } from './api'
-import type { Benchmark, Result, Run, RunDetail, Scenario } from './api'
+import { ArrowRight, ArrowUpRight, BarChart3, Play } from 'lucide-react'
+import { percent } from './api'
+import type { Benchmark, Result } from './api'
 import { PolicyScorecard, ResearchArchive, RunEvidence } from './EvidenceWorkspace'
-import { ArchitectureStrip } from './Architecture'
-import { Empty, KPI, Notice, Panel, useResource } from './components'
-import { ExportRun, RunStatus, RunTable } from './RunViews'
-import { TopologyCanvas } from './Topology'
+import { Panel } from './components'
 import { pointsDifference } from './researchPresentation'
 
-export function HistoryView({ onOpen, latest = false }: { onOpen: (id: string) => void; latest?: boolean }) {
-  const [offset, setOffset] = useState(0)
-  const [status, setStatus] = useState('')
-  const [query, setQuery] = useState('')
-  const [preview, setPreview] = useState<Run>()
-  const limit = latest ? 4 : 25
-  const history = useResource<Run[]>(`/runs?limit=${limit}&offset=${offset}`)
-  const runs = history?.data ?? []
-  const filtered = runs.filter(run => (!status || run.status === status)
-    && `${run.id} ${policyNames[run.policy]}`.toLowerCase().includes(query.trim().toLowerCase()))
-  const selected = filtered.find(run => run.id === preview?.id)
-  const detail = useResource<RunDetail>(selected ? `/runs/${selected.id}` : null)
-  const result = useResource<Result>(selected?.status === 'completed' ? `/runs/${selected.id}/result` : null)
-  return <Panel title={latest ? 'Recent experiments' : 'Persisted runs'}
-    subtitle={latest ? 'Latest submissions to this workspace' : 'Newest submissions first · filters apply to the current page'}
-    action={latest && <a className="text-button" href="#history">View history <ArrowUpRight size={13} /></a>}>
-    {!latest && <div className="toolbar">
-      <label htmlFor="run-filter">Filter by run or policy<input id="run-filter" type="search" placeholder="Run ID or policy" value={query} onChange={event => setQuery(event.target.value)} /></label>
-      <div className="field"><label htmlFor="run-status">Status</label><select id="run-status" value={status} onChange={event => setStatus(event.target.value)}>
-        <option value="">All statuses</option>{['completed', 'queued', 'running', 'failed'].map(item => <option key={item}>{item}</option>)}
-      </select></div>
-    </div>}
-    {!history ? <Notice>Loading experiments…</Notice> : history.error ? <Notice error>{history.error}</Notice>
-      : filtered.length || !runs.length ? <RunTable runs={filtered} onOpen={onOpen} previewId={selected?.id}
-        onPreview={latest ? undefined : run => setPreview(current => current?.id === run.id ? undefined : run)} /> : <Empty title="No runs match the filters" />}
-    {selected && <section className="history-preview" id="history-preview" aria-label="Run preview">
-      <div className="context-line"><div><h3>{detail?.data?.scenario.scenario_id ?? 'Run preview'}</h3>
-        <span className="code-tag">{selected.id}</span></div><RunStatus run={selected} /></div>
-      {!detail && <p className="metadata" role="status">Loading effective scenario…</p>}
-      {detail?.error && <Notice error>{detail.error}</Notice>}
-      {selected.error && <Notice error>{selected.error.message}</Notice>}
-      {result?.error && <Notice error>{result.error}</Notice>}
-      {detail?.data && <dl className="facts">
-        <div><dt>Tasks</dt><dd>{detail.data.scenario.tasks.length}</dd></div>
-        <div><dt>Destinations</dt><dd>{detail.data.scenario.destinations.length}</dd></div>
-        {result?.data && <><div><dt>Completion</dt><dd>{percent(result.data.simulation.metrics.completion_rate)}</dd></div>
-          <div><dt>Modeled energy</dt><dd>{number(result.data.energy.total_j)} J</dd></div></>}
-      </dl>}
-      <div className="actions"><button className="button" type="button" onClick={() => onOpen(selected.id)}>Open experiment</button>
-        {result?.data && <ExportRun run={selected} />}</div>
-    </section>}
-    {!latest && (offset > 0 || runs.length === limit) && <div className="actions">
-      <button className="button" disabled={!offset} onClick={() => { setPreview(undefined); setOffset(offset - limit) }}>Previous</button>
-      <button className="button" disabled={runs.length < limit} onClick={() => { setPreview(undefined); setOffset(offset + limit) }}>Next</button>
-    </div>}
-  </Panel>
-}
-
-export function Overview({ benchmark, result, scenario, onOpen }: {
-  benchmark?: Benchmark; result?: Result; scenario?: Scenario; onOpen: (id: string) => void
+export function Overview({ benchmark, result, runUrl, loadingEvidence }: {
+  benchmark?: Benchmark; result?: Result; runUrl?: string; loadingEvidence: boolean
 }) {
-  const [policy, setPolicy] = useState('optimized_dqn')
-  const [dataset, setDataset] = useState<'study' | 'run'>()
-  const shownDataset = dataset === 'run' && result ? 'run' : benchmark ? 'study' : 'run'
-  const activeRun = shownDataset === 'run' ? result : undefined
-  const metrics = activeRun?.simulation.metrics
-  const summary = shownDataset === 'study' ? benchmark?.summary[policy] : undefined
-  const shown = benchmark?.summary
-  const labels = Object.keys(shown ?? {})
-  const reference = shown?.reference_dqn
-  const leader = shown?.['earliest-delivery']
-  const optimized = shown?.optimized_dqn
-  const completionDelta = optimized && reference ? pointsDifference(optimized.completion_rate.mean, reference.completion_rate.mean) : null
-  const missDelta = optimized && reference ? pointsDifference(optimized.deadline_miss_rate.mean, reference.deadline_miss_rate.mean) : null
-  const showDeltas = shownDataset === 'study' && policy === 'optimized_dqn'
-  const values = metrics ? [
-    [percent(metrics.completion_rate), `${metrics.completed_tasks} / ${metrics.submitted_tasks} submitted`],
-    [percent(metrics.deadline_miss_rate), `${metrics.deadline_misses} / ${metrics.deadline_applicable_tasks} applicable`],
-    [`${number(metrics.mean_end_to_end_latency_s)} s`, 'Completed tasks · virtual time'],
-    [`${number(activeRun?.energy.total_j ?? null)} J`, 'All modeled active stages'],
-  ] : summary ? [
-    [percent(summary.completion_rate.mean), showDeltas && completionDelta ? `${completionDelta} vs reference DQN` : 'All submitted tasks'],
-    [percent(summary.deadline_miss_rate.mean), showDeltas && missDelta ? `${missDelta} vs reference DQN` : 'Deadline-applicable tasks'],
-    [`${number(summary.mean_end_to_end_latency_s.mean)} s`, 'Completed tasks · virtual time'],
-    [`${number(summary.total_j.mean)} J`, 'Mean per workload'],
-  ] : []
+  const leader = benchmark?.summary['earliest-delivery']
+  const reference = benchmark?.summary.reference_dqn
+  const optimized = benchmark?.summary.optimized_dqn
   return <div className="stack research-overview">
-    <div className="context-line study-context">
-      <div><strong>{activeRun ? activeRun.scenario.scenario_id : benchmark ? 'EP-015 held-out study' : 'No study selected'}</strong>
-        {' · '}{activeRun ? policyNames[activeRun.run.policy] : benchmark ? `${benchmark.final_seeds.length} workload seed blocks · ${benchmark.run_count} paired simulations` : 'Study evidence unavailable'}</div>
-      <div className="top-actions overview-controls">
-      {shownDataset === 'study' && shown && <div className="inline-field"><label htmlFor="overview-policy">Policy</label>
-        <select id="overview-policy" value={policy} onChange={event => setPolicy(event.target.value)}>
-          {labels.map(name => <option key={name} value={name}>{policyNames[name]}</option>)}
-        </select></div>}
-        {result && shown && <div className="inline-field"><label htmlFor="overview-dataset">Dataset</label>
-          <select id="overview-dataset" value={shownDataset} onChange={event => setDataset(event.target.value === 'study' ? 'study' : 'run')}>
-            <option value="run">Console run</option><option value="study">EP-015 study</option>
-          </select>
-        </div>}
-        {activeRun && <a href={`?run=${encodeURIComponent(activeRun.run.id)}#execution`}>Open selected run <ArrowUpRight size={13} /></a>}
+    <section className="product-hero">
+      <div className="hero-copy">
+        <h2>Where should a task run?</h2>
+        <p>Configure a seeded experiment, follow its tasks through the simulator, and compare offloading policies against held-out research evidence.</p>
+        <div className="hero-actions">
+          <a className="button primary" href="#simulator">Configure an experiment <ArrowRight size={17}/></a>
+          <a className="button" href="?recording=bundled#replay"><Play size={15}/> Watch bundled replay</a>
+        </div>
       </div>
-    </div>
-    {values.length ? <div className="kpis">
-      {['Completion rate', 'Deadline miss rate', 'Mean delivery latency', 'Modeled energy'].map((label, index) =>
-        <KPI key={label} label={label} value={values[index][0]} detail={values[index][1]} />)}
-    </div> : <Empty title="No metrics available"><a href="#simulator">Run a simulation</a> or load the EP-015 study.</Empty>}
-    {leader && <div className="finding-strip"><i className="policy-dot" style={{background:'var(--success)'}}/><div><strong>Earliest delivery leads overall</strong><p>Optimized DQN improves on its reference; the strongest comparator still leads completion and deadline adherence.</p></div><div className="finding-values"><b>{percent(leader.completion_rate.mean)} completion</b><b>{percent(leader.deadline_miss_rate.mean)} misses</b></div></div>}
-    <div className="command-grid">
-      {benchmark ? <PolicyScorecard benchmark={benchmark}/> : <Panel title="Held-out policy evidence"><Empty title="Benchmark artifacts unavailable"/></Panel>}
-      <section className="fabric-preview"><header><div><span className="eyebrow">Recorded infrastructure</span><h2>Execution fabric</h2><p>{scenario ? `${scenario.scenario_id} · separate scenario context` : 'Select or validate a scenario'}</p></div><a href={result ? `?run=${encodeURIComponent(result.run.id)}#topology` : '#topology'}>Explorer <ArrowUpRight size={14}/></a></header>
-        {scenario ? <><TopologyCanvas scenario={scenario} compact/><div className="fabric-summary"><span><b>{scenario.destinations.length}</b> destinations</span><span><b>{scenario.links.length}</b> routes</span><span><b>{scenario.tasks.length}</b> tasks</span></div></> : <Empty title="No effective topology"><a href="#simulator">Validate a scenario</a></Empty>}
-        {result && <a className="button fabric-replay" href={`?run=${encodeURIComponent(result.run.id)}#replay`}>Open simulation replay <ArrowUpRight size={14}/></a>}
-      </section>
-    </div>
-    {result && <RunEvidence result={result}/>}
-    <ArchitectureStrip/>
+      <div className="hero-recording">
+        <span className="eyebrow">Device, edge and cloud</span>
+        <img src="/diagrams/replay-fabric.svg" alt="One local device connects directly to an edge node and a cloud node" width="420" height="187" fetchPriority="high" />
+        <div className="hero-recording-caption"><span>Recorded example</span><strong>3 tasks · 6.5 virtual s</strong></div>
+      </div>
+    </section>
+    {result && <RunEvidence result={result} runUrl={runUrl}/>}
+    <section className="study-section" aria-label="EP-015 held-out study">
+      <header><div><h2>EP-015 held-out study</h2>
+        <p>{benchmark ? `${benchmark.final_seeds.length} workload seed blocks · ${benchmark.run_count} paired simulations`
+          : loadingEvidence ? 'Loading held-out results…' : 'Verified benchmark unavailable'}</p></div>
+        <a className="button" href="#policies"><BarChart3 size={15}/> Explore benchmarks</a>
+      </header>
+      {(benchmark || loadingEvidence) && <div className="comparison-summary" aria-busy={loadingEvidence}>
+        <div><span>Optimized DQN completion</span><strong>{percent(optimized?.completion_rate.mean ?? null)}</strong>
+          <small>{optimized && reference ? `${pointsDifference(optimized.completion_rate.mean, reference.completion_rate.mean)} vs reference DQN` : 'Comparison with reference DQN'}</small></div>
+        <div><span>Optimized DQN deadline misses</span><strong>{percent(optimized?.deadline_miss_rate.mean ?? null)}</strong>
+          <small>{optimized && reference ? `${pointsDifference(optimized.deadline_miss_rate.mean, reference.deadline_miss_rate.mean)} vs reference DQN` : 'Comparison with reference DQN'}</small></div>
+        <div><span>Earliest delivery leads overall</span><strong>{percent(leader?.completion_rate.mean ?? null)}</strong>
+          <small>Completion · {percent(leader?.deadline_miss_rate.mean ?? null)} deadline misses</small></div>
+      </div>}
+      {(benchmark || loadingEvidence) && <PolicyScorecard benchmark={benchmark}/>}
+    </section>
     <ResearchArchive/>
-    <HistoryView latest onOpen={onOpen} />
   </div>
 }
 
@@ -144,7 +71,7 @@ export function About() {
         <h3 className="section-label">Reproducibility</h3>
         <p>Persisted runs retain the effective scenario, policy configuration and source provenance. The offline study records splits, seeds and checkpoint digests.</p>
         <h3 className="section-label">Release plan</h3>
-        <p>v1.0.0 is planned as the first stable research simulation release after EP-017. Dynamic networking, real-time telemetry and physical edge-cloud orchestration are proposed future work.</p>
+        <p>v1.0.0 is the planned first stable simulation release. Proposed extensions include Raspberry Pi deployments, physical edge nodes, dynamic networking, real-time telemetry and intelligent orchestration.</p>
       </Panel>
     </div>
   </div>

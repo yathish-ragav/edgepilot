@@ -1,4 +1,5 @@
-import { Activity, ArrowUpRight, Layers, BarChart3, BookOpen, ChevronRight, Cpu, FlaskConical, History, LayoutDashboard, Network, Play, Plus, Zap } from 'lucide-react'
+import { Activity, ArrowUpRight, Layers, BarChart3, BookOpen, Cpu, FlaskConical, History, LayoutDashboard, Network, Play, Plus, Zap } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 
 const sections = [
@@ -19,26 +20,27 @@ const sections = [
   ] },
 ] as const
 
-export function locationView() {
-  const id = location.hash.slice(1).split('?')[0]
+export function locationView(hash: string) {
+  const id = hash.slice(1).split('?')[0]
   return sections.some(group => group.pages.some(page => page.id === id)) ? id : 'overview'
 }
 
 const shortTitle: Record<string,string> = { overview:'Overview', simulator:'Simulation', topology:'Infrastructure', execution:'Tasks', replay:'Replay', history:'Experiments', policies:'Benchmarks', training:'Training', energy:'Energy', architecture:'Architecture', about:'About' }
-
-function Mark() {
-  return <svg className="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-    <path d="M8 23l8-15 8 15H8Zm0 0 8-6 8 6M16 8v9" stroke="currentColor" strokeWidth="1.4" />
-    <circle cx="16" cy="8" r="2.6" fill="currentColor" /><circle cx="8" cy="23" r="2.6" fill="currentColor" />
-    <circle cx="24" cy="23" r="2.6" fill="currentColor" /><circle cx="16" cy="17" r="1.9" fill="currentColor" />
-  </svg>
-}
 
 export function Shell({ view, connection, canRun, demo, sessionControl, children }: {
   view: string; connection: 'checking' | 'ready' | 'unavailable'; canRun: boolean; demo: boolean; sessionControl?: ReactNode; children: ReactNode
 }) {
   const group = sections.find(item => item.pages.some(page => page.id === view)) ?? sections[0]
   const page = group.pages.find(item => item.id === view) ?? sections[0].pages[0]
+  const heading = useRef<HTMLHeadingElement>(null)
+  const previousView = useRef(view)
+  useEffect(() => {
+    if (previousView.current === view) return
+    previousView.current = view
+    window.scrollTo(0, 0)
+    heading.current?.focus({ preventScroll: true })
+  }, [view])
+
   function skip(event: MouseEvent<HTMLAnchorElement>) {
     event.preventDefault()
     document.getElementById('main')?.focus()
@@ -47,8 +49,7 @@ export function Shell({ view, connection, canRun, demo, sessionControl, children
     <a className="skip-link" href="#main" onClick={skip}>Skip to content</a>
     <header className="masthead">
       <div className="masthead-inner">
-        <a className="brand" href="#overview" aria-label="EdgePilot overview"><Mark /><span>EdgePilot<small>Research platform</small></span></a>
-        <div className="masthead-context"><span>Research console</span><span>Simulation environment</span></div>
+        <a className="brand" href="#overview" aria-label="EdgePilot overview"><img className="brand-mark" src="/edgepilot.svg" alt="" width="40" height="40"/><span>EdgePilot<small>Research platform</small></span></a>
         <div className="top-actions"><span className={`connection ${connection}`} role="status"><i />{connection === 'ready' ? 'API ready' : connection === 'checking' ? 'Checking API' : 'API unavailable'}</span>
           <a className="repository-link" href="https://github.com/yathish-ragav/edgepilot">Repository <ArrowUpRight size={14} aria-hidden="true" /></a>
           {sessionControl}{canRun && <a className="button primary" href="#simulator"><Plus size={16} aria-hidden="true" />{demo ? 'Run Simulation' : 'New simulation'}</a>}</div>
@@ -74,8 +75,8 @@ export function Shell({ view, connection, canRun, demo, sessionControl, children
       </div>
     </div>
     <main className="content" id="main" tabIndex={-1} data-view={view}>
-      <div className="breadcrumb"><span>{group.label}</span><ChevronRight size={13} aria-hidden="true" /><span>{page.title}</span></div>
-      <header className="page-heading"><div><h1>{page.title}</h1><p>{page.description}</p></div><span className="workspace-label">Synthetic infrastructure · Virtual time</span></header>
+      <div className="breadcrumb"><span>{group.label}</span></div>
+      <header className="page-heading"><div><h1 ref={heading} tabIndex={-1}>{page.title}</h1><p>{page.description}</p></div></header>
       {children}
     </main>
     <footer className="workspace-footer"><span>EdgePilot / Research simulation platform</span><a href="#about">Methodology & limitations <ArrowUpRight size={13} aria-hidden="true" /></a></footer>

@@ -74,7 +74,7 @@ The [cloud candidate](../decisions/ADR-016-cloud-demo.md) adds `demo: true` to t
 | `GET /api/v1/demo/runs/{id}` | Read the visitor-owned run status and effective scenario. |
 | `GET /api/v1/demo/runs/{id}/result` | Read the visitor-owned result with simulation and energy evidence. |
 
-Demo submissions use the generator shape from the operator interface. Each demo result is available in the submitting browser for 24 hours, and a response without matching visitor ownership returns 404. Demo history is accessed by run link. Operator history remains a private collection. Migration `0002_demo_ownership` adds a nullable visitor digest to runs. Existing rows stay private. See the [cloud deployment runbook](../development/cloud-deployment.md) for quota, artifact and provider settings.
+Demo submissions use the generator shape from the operator interface. Each demo result is available in the submitting browser for 24 hours, and a response without matching visitor ownership returns 404. Demo history is accessed by run link. Export JSON downloads the same owner-authorized result through the demo result route. A browser with a mismatched or expired visitor identity receives 404 for that route. Operator history remains a private collection. Migration `0002_demo_ownership` adds a nullable visitor digest to runs. Existing rows stay private. See the [cloud deployment runbook](../development/cloud-deployment.md) for quota, artifact and provider settings.
 
 ## Execution and database lifecycle
 
@@ -103,20 +103,16 @@ CONSOLE_E2E_URL=http://127.0.0.1:5173 npm --prefix frontend run e2e
 
 Set `CONSOLE_E2E_ARTIFACTS=1` to exercise the actual EP-015 views. Set `CONSOLE_CHROMIUM_PATH` if using an existing Chromium or Chrome installation. The browser suite writes screenshots under `frontend/test-results/`.
 
-## Product experience verification
+## EP-019 console interaction
 
-The console uses shared graphite tokens and locally bundled Inter Variable. Lucide supplies interface icons, Plotly supplies scientific plots, and the topology uses native node buttons with a read-only graph. History filters act on the visible page of persisted runs. Use the run inspector to export a completed result as JSON.
+The Overview links to Simulation Lab, the bundled replay and the EP-015 comparison. The selected simulation has its own evidence section. The bundled replay uses the original published `/evidence/remote-demo.json` snapshots and needs no browser identity or submission quota.
 
-Set `CONSOLE_VISUAL_DIR="$PWD/artifacts/ep-016-final/screens"` while running the browser suite against the Compose instance with EP-015 artifacts loaded. The visual suite captures all eleven pages at 1440, 1920 and 390 pixels. It checks document overflow, rendered charts, persisted results, mobile navigation, and page errors.
+Replay advances across sorted, unique virtual-time boundaries. It treats stage intervals as half-open and applies the terminal outcome at its recorded boundary. Active transfer marks represent the matching device and recorded remote destination. CPU tracks sum recorded grants only during active compute. Motion indicates transfer direction and remains illustrative. Reduced-motion preference disables animated route dashes. Task Explorer provides a filtered workload timeline and a detailed selected-task timeline with a deadline marker.
 
-The overview defaults to the validated EP-015 comparison when the study is available. Differences between optimized and reference DQN rates are shown in percentage points. Experiment previews and JSON exports use persisted run endpoints. Infrastructure utilization is derived by the simulator over the recorded run, and Task Explorer can switch from a shared run axis to an axis focused on the selected task.
-
-Policy error bars are sample standard deviations over workload seed blocks. Training preserves the recorded series and overlays a trailing 20-episode average of available observations. The energy trade-off pairs each policy’s published completion mean with its mean modeled active-stage joules per workload.
-
-For the EP-016C browser captures, set `CONSOLE_VISUAL_DIR="$PWD/artifacts/ep-016c"`. With a separate empty artifact mount, set `CONSOLE_E2E_MISSING_ARTIFACTS=1` and pass `--grep "reports real missing artifacts"` to Playwright.
+See the [EP-019 implementation and verification record](../development/ep-019-product-experience.md) for the design, timing experiment and screenshot paths.
 
 ### Consolidated black research workspace candidate
 
-The overview presents live API-projected EP-015 study metrics, a policy scorecard, recorded run outcomes, allocation tiers and resource utilization. The separate research archive transcribes EP-013, EP-014 and EP-015 published report values and explicitly distinguishes their different protocols from live API results. The architecture view exposes logical system layers and the repository's 14 ADRs without altering their statuses. The workload matrix is generated from the existing validated condition summaries. Replay reconstructs recorded task-stage boundaries and is not a complete event trace or physical telemetry.
+The overview presents live API-projected EP-015 study metrics, a policy scorecard, recorded run outcomes, allocation tiers and resource utilization. The separate research archive transcribes EP-013, EP-014 and EP-015 published report values and explicitly distinguishes their different protocols from live API results. The architecture view exposes logical system layers and the repository's 16 ADRs without altering their statuses. The workload matrix is generated from the existing validated condition summaries. Replay reconstructs recorded task-stage boundaries and is not a complete event trace or physical telemetry.
 
 When no run is selected, run-oriented views look for a completed experiment among the four latest submissions. Use Experiment History to select older runs. See the [project status](../development/project-status.md#ep-016-consolidated-presentation-candidate) for verification of the locked production build and Compose deployment.
