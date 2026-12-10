@@ -1,6 +1,7 @@
 """CPU DQN with masked action selection and temporal-difference learning."""
 
 from dataclasses import asdict, dataclass
+from functools import cached_property
 from math import isfinite
 from pathlib import Path
 from random import Random
@@ -149,9 +150,13 @@ class DQN:
             self.target = _network(config.hidden_layers)
         self.target.load_state_dict(self.online.state_dict())
         self.target.requires_grad_(False)
-        self.optimizer = torch.optim.Adam(self.online.parameters(), lr=config.learning_rate)
         self.replay = ReplayBuffer(config.replay_capacity, seed)
         self.updates = 0
+
+    @cached_property
+    def optimizer(self) -> torch.optim.Adam:
+        """Initialize training internals only when the optimizer is used."""
+        return torch.optim.Adam(self.online.parameters(), lr=self.config.learning_rate)
 
     @torch.no_grad()
     def select(self, observation: AgentObservation, epsilon: float = 0.0) -> int | None:

@@ -7,7 +7,7 @@ import { StudyMatrix } from './EvidenceWorkspace'
 import { RunEnergy } from './RunViews'
 import { policyColor, rollingMean } from './researchPresentation'
 
-const grid = '#30302e'
+const grid = '#3d4237'
 
 const metrics = [
   { key: 'completion_rate', name: 'Completion', unit: '%', rate: true, population: 'All submitted tasks' },
@@ -32,7 +32,7 @@ export function BenchmarkView({ benchmark }: { benchmark: Benchmark }) {
           {metrics.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}
         </select></div>
         <div className="field"><label htmlFor="benchmark-condition">Workload / infrastructure</label><select id="benchmark-condition" value={condition} onChange={event => setCondition(event.target.value)}>
-          <option value="">All workload conditions</option>
+          <option value="">All conditions</option>
           {Object.keys(benchmark.conditions).map(key => <option key={key} value={key}>{key.replace('/', ' / ')}</option>)}
         </select></div>
       </div>
@@ -45,9 +45,9 @@ export function BenchmarkView({ benchmark }: { benchmark: Benchmark }) {
           marker: { color: names.map(policyColor) },
           hovertemplate: metric.rate ? '%{x:.2%} · %{customdata} seed blocks<extra>%{y}</extra>' :
             `%{x:.3f} ${metric.unit} · %{customdata} seed blocks<extra>%{y}</extra>` }]}
-        layout={{ height: 298, margin: { t: 8, l: 115, b: 46, r: 56 },
+        layout={{ height: 323, margin: { t: 8, l: 100, b: 50, r: 61 },
           xaxis: { rangemode: 'tozero', title: { text: `${metric.name} (${metric.unit})` }, tickformat: metric.rate ? '.0%' : undefined },
-          yaxis: { autorange: 'reversed', showgrid: false },
+          yaxis: { autorange: 'reversed', showgrid: false, tickfont: { size: 10 } },
           annotations: names.flatMap(name => {
             const values = summary[name][metric.key]
             return values.mean == null ? [] : [{ x: values.mean + (values.sample_sd ?? 0), y: policyNames[name],

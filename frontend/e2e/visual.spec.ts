@@ -9,7 +9,7 @@ const views = [
   ['replay', 'Replay'], ['architecture','Architecture'],
 ] as const
 
-for (const width of [1440, 1920, 390]) {
+for (const width of [1440, 768, 390]) {
   test(`inspect and capture rendered console at ${width}px`, async ({ page, request }) => {
     const directory = process.env.CONSOLE_VISUAL_DIR
     test.skip(!directory)
@@ -31,7 +31,11 @@ for (const width of [1440, 1920, 390]) {
       }
       if (route === 'overview') await expect(page.getByRole('region', {name:'Held-out completion by policy'})).toBeVisible()
       if (route === 'architecture') await expect(page.getByText('ADR-014', {exact:true})).toBeVisible()
-      if (route === 'replay') await expect(page.getByRole('region',{name:'Simulation replay'})).toBeVisible()
+      if (route === 'replay') {
+        await expect(page.getByRole('region', { name: 'Simulation replay' })).toBeVisible()
+        await page.getByRole('button', { name: 'Next time boundary' }).click()
+        await expect(page.getByRole('list', { name: 'Active transfers' })).toContainText('upload')
+      }
       if (route === 'topology') {
         await page.getByRole('button', { name: 'edge e' }).click()
         await expect(page.getByRole('cell', { name: 'a → e' })).toBeVisible()
@@ -50,6 +54,10 @@ for (const width of [1440, 1920, 390]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth), title).toBeLessThanOrEqual(width)
       await page.screenshot({ path: resolve(directory!, String(width), `${route}.png`), fullPage: true, animations: 'disabled' })
     }
+    await page.goto('/?recording=bundled#replay')
+    await expect(page.getByText('Bundled simulation recording')).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Active transfers' })).toContainText('upload')
+    await page.screenshot({ path: resolve(directory!, String(width), 'bundled-replay.png'), fullPage: true, animations: 'disabled' })
     if (width === 390) {
       await page.getByLabel('Navigate to page').selectOption('simulator')
       await expect(page.getByRole('heading', { name: 'Simulation Lab' })).toBeVisible()

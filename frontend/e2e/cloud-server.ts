@@ -13,7 +13,7 @@ if (origin.hostname !== '127.0.0.1' || origin.protocol !== 'https:') {
 const root = resolve('dist')
 const files: Record<string, string> = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-  '.json': 'application/json', '.woff2': 'font/woff2',
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
 }
 const config = JSON.parse(await readFile('vercel.json', 'utf8'))
 const securityHeaders = Object.fromEntries(

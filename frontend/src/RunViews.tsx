@@ -1,18 +1,16 @@
 import type { Data } from 'plotly.js'
-import { Download } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
-import { api, number, percent, policyNames } from './api'
-import type { Result, Run, RunDetail } from './api'
+import { number, percent, policyNames } from './api'
+import type { Result, Run } from './api'
+import { RunStatus } from './RunSummary'
+import { StageTrack } from './StageTrack'
 import { Chart } from './Chart'
 import { Empty, Evidence, KPI, Notice, Panel } from './components'
 import { focusTimeRange, policyColor } from './researchPresentation'
 import { filterTasks, stageColors, stages } from './data'
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-
-export function RunStatus({ run }: { run: Run }) {
-  return <span className={`status ${run.status}`}><i />{run.status}</span>
-}
 
 export function RunTable({ runs, onOpen, onPreview, previewId }: {
   runs: Run[]; onOpen: (id: string) => void; onPreview?: (run: Run) => void; previewId?: string
@@ -31,28 +29,6 @@ export function RunTable({ runs, onOpen, onPreview, previewId }: {
       <td><time dateTime={run.created_at} title={run.created_at}>{dateTime.format(new Date(run.created_at))}</time></td><td>{run.wall_seconds == null ? '—' : `${number(run.wall_seconds, 3)} s`}</td>
     </tr>)}</tbody>
   </table></div>
-}
-
-export function RunOverview({ detail, result }: { detail: RunDetail; result?: Result }) {
-  const metrics = result?.simulation.metrics
-  return <div className="stack">
-    {metrics && <div className="kpis">
-      <KPI label="Completion" value={percent(metrics.completion_rate)} detail={`${metrics.completed_tasks} / ${metrics.submitted_tasks} submitted`} />
-      <KPI label="Deadline misses" value={percent(metrics.deadline_miss_rate)} detail={`${metrics.deadline_misses} / ${metrics.deadline_applicable_tasks} deadline-applicable`} />
-      <KPI label="Mean delivery latency" value={metrics.mean_end_to_end_latency_s == null ? '—' : `${number(metrics.mean_end_to_end_latency_s)} s`} detail="Completed tasks · virtual seconds" />
-      <KPI label="Modeled energy" value={result ? `${number(result.energy.total_j)} J` : "—"} detail="Synthetic active stages" />
-    </div>}
-    <Panel title={detail.scenario.scenario_id} subtitle={`${policyNames[detail.run.policy]} · ${detail.run.id}`}>
-      <div className="context-line"><RunStatus run={detail.run} />{result && <ExportRun run={detail.run} />}</div>
-      <dl className="facts">
-        <div><dt>Wall-clock execution</dt><dd>{detail.run.wall_seconds == null ? '—' : `${number(detail.run.wall_seconds, 3)} s`}</dd></div>
-        <div><dt>Virtual makespan</dt><dd>{metrics?.makespan_s == null ? '—' : `${number(metrics.makespan_s)} s`}</dd></div>
-        <div><dt>Scenario tasks</dt><dd>{detail.scenario.tasks.length}</dd></div>
-        <div><dt>Submitted</dt><dd><time dateTime={detail.run.created_at}>{dateTime.format(new Date(detail.run.created_at))}</time></dd></div>
-      </dl>
-      <Evidence data={{ policy: detail.policy_configuration, provenance: detail.provenance }} />
-    </Panel>
-  </div>
 }
 
 export function Lifecycle({ result }: { result: Result }) {
@@ -122,7 +98,21 @@ export function Lifecycle({ result }: { result: Result }) {
       </> : <Empty title="No task selected" />}
     </Panel>
     </div>
+    <Panel title="Filtered workload timeline" subtitle={`Shared axis · 0 to ${number(timeEnd, 3)} virtual s`}>
+      {matches.length ? <ul className="workload-tracks">{matches.map(snapshot => <li key={snapshot.task_id}>
+        <button type="button" className="text-button" aria-pressed={task?.task_id === snapshot.task_id}
+          onClick={() => setSelected(snapshot.task_id)}><ChevronRight size={14}/>{snapshot.task_id}</button>
+        <StageTrack task={snapshot} end={timeEnd}/>
+        <span className={`task-outcome ${snapshot.status}`}>{snapshot.status}</span>
+      </li>)}</ul> : <p className="metadata">No tasks match the current filters.</p>}
+    </Panel>
     <Panel title="Execution analysis" subtitle="Completed, expired and rejected populations are retained">
+      <div className="outcome-strip" role="img" aria-label={`${metrics.completed_tasks} completed, ${metrics.expired_tasks} expired, ${metrics.rejected_tasks} rejected`}>
+        {([
+          [metrics.completed_tasks, 'var(--success)'], [metrics.expired_tasks, 'var(--warning)'], [metrics.rejected_tasks, 'var(--danger)'],
+        ] as const).filter(([count]) => count > 0).map(([count, color]) =>
+          <span key={color} style={{ flex: count, background: color }} />)}
+      </div>
       <div className="table-wrap"><table><thead><tr><th scope="col">Stage</th><th scope="col">Samples</th><th scope="col">Mean duration (virtual s)</th></tr></thead>
         <tbody>{([['Upload', metrics.upload], ['Queue', metrics.queue_wait], ['Compute', metrics.compute], ['Download', metrics.download]] as const)
           .map(([name, values]) => <tr key={name}><td>{name}</td><td>{values.count}</td><td>{number(values.mean_s, 6)}</td></tr>)}</tbody></table></div>
@@ -150,27 +140,4 @@ export function RunEnergy({ result }: { result: Result }) {
     </tbody></table></div>
     <Evidence data={result.power_w} label="Synthetic power assumptions (W)" />
   </Panel>
-}
-
-
-export function ExportRun({ run }: { run: Run }) {
-  const [state, setState] = useState('')
-  async function download() {
-    setState('Exporting')
-    try {
-      const result = await api<Result>(`/runs/${run.id}/result`)
-      const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }))
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = `edgepilot-${run.id}.json`
-      anchor.click()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
-      setState('')
-    } catch (error) {
-      setState(error instanceof Error ? error.message : 'Export failed')
-    }
-  }
-  return <div className="export-control"><button className="button" type="button" disabled={state === 'Exporting'} onClick={() => void download()}>
-    <Download size={14} aria-hidden="true" />Export JSON</button>
-    {state && <span role={state === 'Exporting' ? 'status' : 'alert'}>{state}</span>}</div>
 }
