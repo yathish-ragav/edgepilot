@@ -27,10 +27,10 @@ The project aims to build a reproducible edge-cloud simulator and compare learne
 | EP-015 | Delivered | Analytical energy accounting and a 400-run, validation-selected DQN comparison across workload and learner seeds. PR #12 merged at `c433e59`. |
 | EP-016 | Delivered in PR #13 at `5e2ed1c` | Versioned API, durable execution history, reconstructed replay, research archive, architecture workspace, and local React research console. |
 | EP-017 | Delivered in PR #14 at `f0f3f10` | Loopback hosted access control and verified release preparation. Internet ingress and v1.0.0 publication require separate approval. |
-| Cloud deployment | Implemented and verified locally on `feat/cloud-deployment` | Anonymous preset runs, Vercel gateway, Railway launcher and PostgreSQL migration. ADR-016 and internet-facing operation await owner review. |
+| Cloud deployment | PR #15 merged at `059c162`. Vercel deployed. Railway build validation failed. | The `fix/railway-build` branch removes the two incompatible uv cache mounts. Railway redeployment and ADR-016 acceptance are pending. |
 | Later milestones | Proposed | Dynamic networking, live telemetry, and physical orchestration. |
 
-The delivered checkpoint is EP-017 in PR #14 at `f0f3f10e118fbdd83b6bd7632ebaa755604c9e03`. The cloud deployment candidate builds on that revision.
+EP-017 was delivered in PR #14 at `f0f3f10e118fbdd83b6bd7632ebaa755604c9e03`. Cloud deployment support was merged in PR #15 at `059c162`.
 
 ## Architecture register
 
@@ -216,9 +216,9 @@ The owner accepted EP-017 and ADR-015 within the verified single-operator, hoste
 Final focused checks reconciled all fifteen ADR statuses, passed frontend lint and typecheck, ten frontend unit tests, 77 focused Python unit tests, Ruff, and Git whitespace checks. The curated public demonstration matched the deterministic CLI export. The locally prepared research archive contained exactly the eleven approved files, all matching the unchanged manifest. The final wheel's metadata, CLI entry point, and internal file hashes were verified. Installation into a clean environment reproduced the legacy CLI SHA-256.
 
 
-### Cloud deployment candidate
+### PR #15 cloud deployment verification
 
-The `feat/cloud-deployment` branch adds visitor-owned preset simulations to the existing hosted console. The candidate uses a Vercel same-origin Node gateway, one Railway FastAPI process and elected dispatcher, private PostgreSQL and a separately pinned EP-015 startup archive. See the [proposed decision](../decisions/ADR-016-cloud-demo.md) and [provider runbook](cloud-deployment.md).
+PR #15 added visitor-owned preset simulations to the existing hosted console. The deployment design uses a Vercel same-origin Node gateway, one Railway FastAPI process and elected dispatcher, private PostgreSQL and a separately pinned EP-015 startup archive. See the [proposed decision](../decisions/ADR-016-cloud-demo.md) and [provider runbook](cloud-deployment.md).
 
 - All **386 Python tests** passed against an isolated PostgreSQL 14.24 database with the approved archive provisioned. The suite exercised both CPU DQN checkpoints, cross-visitor and private-run isolation, shared queue saturation, concurrent admission at the global quota, retention, dispatcher handoff, interrupted recovery and artifact rejection. Concurrent Alembic upgrades from revision `0001_console_runs` preserved its private row. The downgrade guard rejected removal of the ownership column with visitor rows present, and `alembic check` found no schema drift.
 - The repository-root API Docker image built with the locked dependencies. A disposable container reported UID 10001, PyTorch `2.8.0+cpu` and CUDA unavailable. The image was approximately 286 MB as reported by Docker. The CPU PyTorch import reached approximately 211 MiB peak resident memory inside a one-vCPU, one-GiB container.
@@ -228,4 +228,10 @@ The `feat/cloud-deployment` branch adds visitor-owned preset simulations to the 
 - Independent GitHub Copilot review returned **APPROVE WITH MINOR COMMENTS**, with zero blocking findings. The owner verified all three checksums in `artifacts/ep-017-v1.0.0.AYpxwS/` for the wheel, EP-015 archive, and manifest. The local artifact availability concern is resolved.
 - The owner authorized committing and pushing the source. ADR-016 remains Proposed pending actual Vercel and Railway verification and final owner acceptance.
 - GitHub Actions runs the Railway migration entry point against PostgreSQL, the artifact-independent console regressions, and a gateway check that preview API access fails closed. Checks requiring the private approved archive remain in the local deployment verification procedure.
-- Provider resources, an external archive upload and public ingress await owner authorization. Vercel routing, preview isolation, cookie and cache behavior at the provider edge, WAF, Railway private DNS, billing controls, live deployment handoff and production backup/restore remain provider acceptance checks.
+- The local verification left Vercel routing, preview isolation, cookie and cache behavior at the provider edge, WAF, Railway private DNS, billing controls, live deployment handoff and production backup/restore for provider acceptance.
+
+### Railway production build validation
+
+- After PR #15 merged, the [Vercel frontend](https://edgepilot-livid.vercel.app) was deployed, the private Blob archive was provisioned, Railway PostgreSQL was online, and all 13 backend variables were configured, as reported by the owner.
+- Railway rejected `deploy/api.Dockerfile` during validation with `dockerfile invalid: flag '--mount=type=cache,id=edgepilot-uv,target=/root/.cache/uv' is missing the cacheKey prefix from its id` at lines 7 and 13. Both steps now use `uv sync --no-cache` with their existing locked install flags. This avoids retaining uv package caches and keeps the image portable across Railway and Docker Compose. [Railway Dockerfile cache mount requirements](https://docs.railway.com/builds/dockerfiles#cache-mounts)
+- The corrected API image built locally. An offline container imported EdgePilot 1.0.0 and PyTorch 2.8.0+cpu under Python 3.11.16 as `console` (UID 10001), with CUDA unavailable. Both launcher subcommands exposed help. The launcher verified the pinned EP-015 archive, rejected an invalid archive, and passed port 8123 and the default 8000 to an intercepted Uvicorn invocation. Both Compose configurations and Git whitespace checks passed. Live Railway verification remains pending.
