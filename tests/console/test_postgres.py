@@ -15,9 +15,6 @@ from edgepilot.console.api import create_app  # noqa: E402
 from edgepilot.console.config import Checkpoint, Settings  # noqa: E402
 from edgepilot.console.persistence import Run, Store, now  # noqa: E402
 
-DB = os.getenv("EDGEPILOT_TEST_DATABASE_URL")
-pytestmark = pytest.mark.skipif(not DB, reason="Requires a migrated PostgreSQL test database")
-
 
 def wait_for(client: TestClient, path: str, *, statuses: set[str] | None = None) -> dict:
     deadline = monotonic() + 12
@@ -33,8 +30,10 @@ def wait_for(client: TestClient, path: str, *, statuses: set[str] | None = None)
 
 @pytest.fixture
 def settings() -> Settings:
-    assert DB
-    return Settings(database=make_url(DB))
+    database_url = os.getenv("EDGEPILOT_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("Requires a migrated PostgreSQL test database (EDGEPILOT_TEST_DATABASE_URL)")
+    return Settings(database=make_url(database_url))
 
 
 def test_round_trip_restart_and_restart_recovery(settings: Settings) -> None:
