@@ -12,8 +12,8 @@
 <path d="M159.333 124h18" fill="none" stroke="#ddba80" stroke-width="1.5" marker-end="url(#arrow)"/>
 <rect x="181.333" y="83" width="124.333" height="82" rx="10" fill="#262b23" stroke="#646958"/>
 <text x="243.5" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">Upload</text>
-<text x="243.5" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Device to the assigned</text>
-<text x="243.5" y="150" fill="#c8c7b7" font-size="11.5" text-anchor="middle">edge or cloud node</text>
+<text x="243.5" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Device to the</text>
+<text x="243.5" y="150" fill="#c8c7b7" font-size="11.5" text-anchor="middle">edge or cloud</text>
 <path d="M308.667 124h18" fill="none" stroke="#ddba80" stroke-width="1.5" marker-end="url(#arrow)"/>
 <rect x="330.667" y="83" width="124.333" height="82" rx="10" fill="#262b23" stroke="#646958"/>
 <text x="392.833" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">Wait</text>
@@ -21,8 +21,8 @@
 <path d="M458 124h18" fill="none" stroke="#ddba80" stroke-width="1.5" marker-end="url(#arrow)"/>
 <rect x="480" y="83" width="124.333" height="82" rx="10" fill="#262b23" stroke="#646958"/>
 <text x="542.167" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">Compute</text>
-<text x="542.167" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Reserve the CPU tier</text>
-<text x="542.167" y="150" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Compute, then release</text>
+<text x="542.167" y="134" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Reserve CPU tier</text>
+<text x="542.167" y="150" fill="#c8c7b7" font-size="11.5" text-anchor="middle">Compute and release</text>
 <path d="M607.333 124h18" fill="none" stroke="#ddba80" stroke-width="1.5" marker-end="url(#arrow)"/>
 <rect x="629.333" y="83" width="124.333" height="82" rx="10" fill="#262b23" stroke="#646958"/>
 <text x="691.5" y="113" fill="#f6eddd" font-size="14" font-weight="600" text-anchor="middle">Download</text>

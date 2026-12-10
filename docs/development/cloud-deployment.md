@@ -91,3 +91,9 @@ scripts/verify-cloud-browser.sh artifacts/ep-017-v1.0.0.AYpxwS/edgepilot-v1.0.0-
 ```
 
 The loopback harness emulates the Vercel rewrite. Actual provider routing, CDN behavior, WAF, Railway private DNS and deployment timing require the owner’s provider checks.
+
+## Acceptance and recovery record
+
+Use [EP-020 production acceptance](ep-020-release-acceptance.md) to record public probes, owner dashboard evidence and outstanding checks. For the isolated restore drill, recover a restricted backup into a disposable private PostgreSQL instance. Confirm Alembic revision, representative finished rows and result integrity, then verify readiness with the compatible app and pinned archive. Record backup age and elapsed restore time as observed recovery evidence. Keep production out of the restore target.
+
+For rollback review, identify a prior cloud-capable Railway revision compatible with migration `0002`, its matching Vercel deployment and the retained archive. Rehearse on an isolated deployment. Record smoke outcomes, dispatcher ownership and data persistence. Any production rollback requires separate owner authorization.

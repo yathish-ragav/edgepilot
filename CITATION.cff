@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use EdgePilot in research, cite the software and report the exact revision and study protocol."
+type: software
+title: EdgePilot
+authors:
+  - given-names: Yathish
+    family-names: Ragav
+version: 1.0.0
+license: MIT
+repository-code: https://github.com/yathish-ragav/edgepilot
+url: https://edgepilot-livid.vercel.app
