@@ -152,7 +152,7 @@ Python and uv support the simulator and locked CLI environment. Gymnasium and CP
 
 ## Release and roadmap
 
-**v1.0.0** is the first stable research simulation release, pending official publication. It establishes deterministic execution, offline policy evaluation and the inspection console as a foundation for subsequent releases. [Release notes](release/v1.0.0.md) · [Changelog](CHANGELOG.md)
+**[v1.0.0](https://github.com/yathish-ragav/edgepilot/releases/tag/v1.0.0)** is the first stable, published research simulation release.
 
 The [roadmap](ROADMAP.md) proposes physical edge-node adapters for Raspberry Pi and other suitable boards or controllers, followed by hardware-in-the-loop experiments. Later phases explore live resource and network telemetry, dynamic links, real-time offloading and CPU allocation, distributed orchestration, and further learning-policy research. The deterministic simulator remains independently executable for regression testing and controlled comparisons.
 
